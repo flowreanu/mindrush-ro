@@ -13,22 +13,25 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=2">
+<link rel="stylesheet" href="/app.css?v=3">
 </head>
 <body>
 <div class="bg"></div>
+<canvas id="fx"></canvas>
+<canvas id="confetti"></canvas>
 <header class="top">
   <a href="/" data-link class="brand"><img src="/img/brand/logo.webp" alt="MIND RUSH"></a>
   <nav class="nav">
-    <a href="/" data-link data-nav="home">Joacă</a>
-    <a href="/clasament" data-link data-nav="clasament">Clasament</a>
-    <a href="/magazin" data-link data-nav="magazin">Magazin</a>
+    <a href="/" data-link data-nav="home"><span class="ic">⚡</span>Joacă</a>
+    <a href="/clasament" data-link data-nav="clasament"><span class="ic">🏆</span>Clasament</a>
+    <a href="/magazin" data-link data-nav="magazin"><span class="ic">💎</span>Magazin</a>
   </nav>
+  <button class="sound" id="sound" title="Sunet">🔊</button>
   <a href="/profil" data-link class="me" id="meChip"><span class="me-login">Intră în cont</span></a>
 </header>
 <main id="app"></main>
 <div id="toast" class="toast"></div>
 <div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
-<script type="module" src="/app.js?v=2"></script>
+<script type="module" src="/app.js?v=3"></script>
 </body>
 </html>
