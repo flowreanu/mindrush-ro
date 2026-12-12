@@ -1,5 +1,5 @@
 {
   "outputDirectory": "public",
-  "rewrites": [{ "source": "/((?!img/|import/|app\\.).*)", "destination": "/index.html" }],
+  "rewrites": [{ "source": "/((?!img/|app\\.).*)", "destination": "/index.html" }],
   "headers": [{ "source": "/img/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] }]
 }
