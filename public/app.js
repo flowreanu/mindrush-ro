@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { sfx, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=4';
+import { sfx, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=5';
 
 const sb = createClient('https://cbtlgfaksrgshwlarcaq.supabase.co', 'sb_publishable_9z7bGOz4dGyhFS3PZqErqw_xDOs3x5T');
 
@@ -254,7 +254,7 @@ function roomPage(roomId){
       if (show) countUp(n.querySelector('.s'), p.score);
       R.scores[id] = p.score;
     });
-    if (s.status === 'lobby') s.players.forEach(p => { if (!R.seen.has(p.id)) { if (R.seen.size) sfx.join(); R.seen.add(p.id); } });
+    if (s.status === 'lobby') s.players.forEach(p => { if (!R.seen.has(p.id)) { if (R.seen.size && !p.bot) sfx.join(); R.seen.add(p.id); } });
   }
 
   function render(){
@@ -405,8 +405,7 @@ function roomPage(roomId){
     const s = R.st; if (!s) return;
     const now = serverNow();
     if (s.status === 'lobby' && s.kind === 'public' && $('#cd')) {
-      const v = Math.max(0, Math.ceil(s.start_at - now)); $('#cd').textContent = v;
-      if (v !== R.lastCount && v <= 3 && v > 0) sfx.beep(); R.lastCount = v;
+      const v = Math.max(0, Math.ceil(s.start_at - now)); $('#cd').textContent = v; R.lastCount = v;
     }
     if (s.phase === 'intro' && $('#cd')) {
       const v = Math.max(1, Math.ceil(s.phase_at + s.intro_time - now));

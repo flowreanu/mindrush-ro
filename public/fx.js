@@ -10,29 +10,32 @@ function ac(){
 }
 ['pointerdown','keydown'].forEach(e => window.addEventListener(e, () => ac(), { once:false, passive:true }));
 
-function tone(freq, start, dur, { type='sine', vol=.18, slide=0, attack=.005 } = {}){
+function tone(freq, start, dur, { type='sine', vol=.12, slide=0, attack=.01, cutoff=2400 } = {}){
   const a = ac(); if (!a || muted) return;
   const t = a.currentTime + start;
-  const o = a.createOscillator(), g = a.createGain();
+  const o = a.createOscillator(), g = a.createGain(), f = a.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.value = cutoff; f.Q.value = .4;
   o.type = type; o.frequency.setValueAtTime(freq, t);
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack);
   g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .05);
+  o.connect(f).connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .05);
 }
+// soft "pluck": sine + quiet octave, quick decay — like a marimba
+const pluck = (f, t = 0, v = .1, d = .35) => { tone(f, t, d, { vol:v, attack:.004 }); tone(f*2, t, d*.6, { vol:v*.25, attack:.004 }); };
 export const sfx = {
-  click(){ tone(660, 0, .06, { type:'triangle', vol:.12 }); },
-  tick(){ tone(1200, 0, .05, { type:'square', vol:.05 }); },
-  tickLow(){ tone(880, 0, .08, { type:'square', vol:.08 }); },
-  beep(){ tone(523, 0, .18, { type:'triangle', vol:.2 }); },
-  go(){ tone(784, 0, .12, { type:'triangle', vol:.2 }); tone(1047, .1, .3, { type:'triangle', vol:.22 }); },
-  correct(){ [523,659,784,1047].forEach((f,i) => tone(f, i*.07, .25, { type:'triangle', vol:.17 })); tone(2093, .3, .35, { vol:.06 }); },
-  wrong(){ tone(220, 0, .35, { type:'sawtooth', vol:.12, slide:-110 }); tone(185, .08, .35, { type:'square', vol:.06, slide:-90 }); },
-  lock(){ tone(440, 0, .08, { type:'triangle', vol:.14 }); tone(660, .05, .1, { type:'triangle', vol:.12 }); },
-  join(){ tone(880, 0, .09, { vol:.12 }); tone(1320, .06, .14, { vol:.1 }); },
-  fifty(){ tone(300, 0, .2, { type:'sawtooth', vol:.07, slide:600 }); },
-  win(){ [523,659,784,1047,784,1047,1319].forEach((f,i) => tone(f, i*.11, i===6 ? .7 : .2, { type:'triangle', vol:.18 })); },
-  end(){ [659,587,523].forEach((f,i) => tone(f, i*.15, .3, { type:'triangle', vol:.14 })); }
+  click(){ tone(900, 0, .045, { vol:.04, attack:.002, cutoff:1800 }); },
+  tick(){ pluck(1400, 0, .025, .06); },
+  tickLow(){ pluck(880, 0, .05, .12); },
+  beep(){ pluck(660, 0, .09, .4); },
+  go(){ pluck(784, 0, .09, .3); pluck(1175, .09, .1, .5); },
+  correct(){ [523,659,784,1047].forEach((f,i) => pluck(f, i*.07, .09, .45)); },
+  wrong(){ tone(196, 0, .4, { type:'triangle', vol:.1, slide:-60, cutoff:900 }); tone(147, .1, .45, { type:'triangle', vol:.08, slide:-40, cutoff:700 }); },
+  lock(){ pluck(587, 0, .07, .2); },
+  join(){ pluck(988, 0, .05, .25); },
+  fifty(){ tone(400, 0, .25, { vol:.06, slide:500, cutoff:1600 }); },
+  win(){ [523,659,784,1047,784,1047,1319].forEach((f,i) => pluck(f, i*.12, .1, i===6 ? .9 : .4)); },
+  end(){ [659,587,523].forEach((f,i) => pluck(f, i*.16, .08, .45)); }
 };
 
 /* ---------- ambient particles ---------- */
