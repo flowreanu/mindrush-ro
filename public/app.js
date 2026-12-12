@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { sfx, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=3';
+import { sfx, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=4';
 
 const sb = createClient('https://cbtlgfaksrgshwlarcaq.supabase.co', 'sb_publishable_9z7bGOz4dGyhFS3PZqErqw_xDOs3x5T');
 
@@ -126,7 +126,9 @@ function route(){
 }
 
 /* ---------- sound toggle ---------- */
-const sndBtn = $('#sound');
+let sndBtn = $('#sound');
+if (!sndBtn) { sndBtn = document.createElement('button'); sndBtn.className = 'sound'; sndBtn.id = 'sound'; $('.top')?.insertBefore(sndBtn, $('#meChip')); }
+['fx','confetti'].forEach(id => { if (!document.getElementById(id)) { const c = document.createElement('canvas'); c.id = id; document.body.prepend(c); } });
 const paintSnd = () => { sndBtn.textContent = isMuted() ? '🔇' : '🔊'; };
 paintSnd();
 sndBtn.onclick = () => { setMuted(!isMuted()); paintSnd(); if (!isMuted()) sfx.click(); };
