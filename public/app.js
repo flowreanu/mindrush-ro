@@ -1,5 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { sfx, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=5';
+import { sfx, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=6';
+import { mountDaciada } from '/daciada.js?v=1';
 
 const sb = createClient('https://cbtlgfaksrgshwlarcaq.supabase.co', 'sb_publishable_9z7bGOz4dGyhFS3PZqErqw_xDOs3x5T');
 
@@ -112,13 +113,15 @@ function setNav(k){ document.querySelectorAll('[data-nav]').forEach(a => a.class
 
 function route(){
   stopRoom(); stopRoom = () => {};
-  document.body.classList.remove('arena');
+  document.body.classList.remove('arena','dacia');
   const p = location.pathname.replace(/\/+$/,'') || '/';
   let m;
   window.scrollTo(0,0);
   if (p === '/') { setNav('home'); return home(); }
   if ((m = p.match(/^\/j\/([A-Za-z0-9]{4,8})$/))) { setNav('home'); return joinPage(m[1].toUpperCase()); }
   if ((m = p.match(/^\/meci\/([0-9a-f-]{36})$/))) { setNav('home'); return roomPage(m[1]); }
+  if ((m = p.match(/^\/daciada\/([0-9a-f-]{36})$/))) { setNav('home'); stopRoom = mountDaciada(DCTX, m[1]); return; }
+  if ((m = p.match(/^\/dj\/([A-Za-z0-9]{4,8})$/))) { setNav('home'); return dacJoinPage(m[1].toUpperCase()); }
   if (p === '/clasament') { setNav('clasament'); return leaderboard(); }
   if (p === '/magazin') { setNav('magazin'); return shop(); }
   if (p === '/profil') { setNav(''); return profilePage(); }
@@ -150,6 +153,24 @@ async function enter(rpcName, args){
   saveRoom(data.room_id, data.player_id);
   navigate('/meci/' + data.room_id);
 }
+async function enterDac(rpcName, args){
+  const { data, error } = await sb.rpc(rpcName, { ...args, p_token: TOKEN });
+  if (error) { const m = errMsg(error); if (m.includes('nickname din profil')) nickModal(true); else toast(m); return; }
+  saveRoom(data.room_id, data.player_id);
+  navigate('/daciada/' + data.room_id);
+}
+const DCTX = { sb, TOKEN, rooms, $, app, esc, fmt, AV, toast, errMsg, navigate: p => navigate(p), sfx, confetti, burst, profile: () => profile, store, enterDac };
+function dacJoinPage(code){
+  app.innerHTML = `
+  <div class="card mode" style="max-width:560px;margin:20px auto;min-height:420px;background-image:url(/img/ui/daciada.webp);text-align:center;align-items:center">
+    <img src="/img/daciada/logo.webp" alt="" style="width:260px">
+    <h2 style="font-size:26px">Ai fost chemat la luptă!</h2>
+    <div class="code">${esc(code)}</div>
+    <div style="width:100%">${nickBar('nick')}</div>
+    <button class="btn gold big" id="go">${shine}INTRĂ ÎN BĂTĂLIE</button>
+  </div>`;
+  $('#go').onclick = () => { const n = guestNick('nick'); if (n !== false) enterDac('dac_join', { p_code: code, p_nick: n }); };
+}
 function nickBar(id){
   if (profile?.nickname) return `<div class="card nickbar"><img src="${AV(profile.avatar)}" alt=""><div style="flex:1;text-align:left"><div style="font-family:var(--display);font-weight:800;font-size:18px">${esc(profile.nickname)}</div><small>Punctele se salvează în cont · ${fmt(profile.balance)} puncte</small></div><img src="/img/ranks/${rankOf(profile.total_points).img}.webp" alt="" style="box-shadow:none;border-radius:0;width:48px;height:48px;object-fit:contain"></div>`;
   return `<div class="card nickbar"><img src="${AV('default-fz')}" alt=""><div style="flex:1;text-align:left"><input class="field" id="${id}" maxlength="16" placeholder="Scrie-ți nickname-ul…" value="${esc(store.get('mr_nick',''))}"><small>Joci ca invitat · <a href="/profil" data-link>Intră în cont</a> ca să-ți păstrezi punctele</small></div></div>`;
@@ -180,10 +201,11 @@ function home(){
     </div>
   </section>
   <section class="card daciada">
-    <span class="soon"><img src="/img/ui/lock.webp" alt="">ÎN CURÂND</span>
+    <span class="soon new">NOU</span>
     <h2>DACIADA</h2>
-    <p>Un mod nou de joc: cucerește Dacia ținut cu ținut. Răspunde corect ca să câștigi teritorii, apără-ți cetățile și ridică-ți steagul peste Carpați.</p>
-    <div class="feats"><span>🗺️ Hartă de cucerit</span><span>⚔️ Bătălii pe teritorii</span><span>🏰 Cetăți de apărat</span></div>
+    <p>Trei clanuri, o singură Dacie. Răspunde corect ca să ocupi ținuturi, apoi atacă-ți rivalii în dueluri. Fiecare cetate are 3 turnuri — dărâmă-le pe toate!</p>
+    <div class="feats"><span>🗺️ 18 ținuturi</span><span>⚔️ Dueluri la sutimea de secundă</span><span>🏰 Cetăți cu 3 turnuri</span></div>
+    <div class="row dacrow"><button class="btn gold" id="dquick">${shine}⚔️ LUPTĂ ACUM</button><button class="btn primary" id="dcreate">Cameră cu prietenii</button><input class="field" id="dcode" maxlength="5" placeholder="COD"><button class="btn" id="djoin">Intră</button></div>
   </section>
   <section class="howto">
     <div class="card"><img src="/img/ui/stopwatch.webp" alt=""><div><b>Răspunde rapid</b><span>15 secunde pe întrebare. Cu cât răspunzi mai repede, cu atât iei mai multe puncte.</span></div></div>
@@ -195,6 +217,9 @@ function home(){
   const join = () => { const c = $('#code').value.trim().toUpperCase(); if (c.length < 4) return toast('Scrie codul camerei.'); const n = guestNick('nick'); if (n !== false) enter('join_room', { p_code: c, p_nick: n }); };
   $('#join').onclick = join;
   $('#code').onkeydown = e => { if (e.key === 'Enter') join(); };
+  $('#dquick').onclick = () => { const n = guestNick('nick'); if (n !== false) enterDac('dac_quick', { p_nick: n }); };
+  $('#dcreate').onclick = () => { const n = guestNick('nick'); if (n !== false) enterDac('dac_create', { p_nick: n }); };
+  $('#djoin').onclick = () => { const c = $('#dcode').value.trim().toUpperCase(); if (c.length < 4) return toast('Scrie codul camerei.'); const n = guestNick('nick'); if (n !== false) enterDac('dac_join', { p_code: c, p_nick: n }); };
 }
 
 function joinPage(code){

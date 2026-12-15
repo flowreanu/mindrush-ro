@@ -2,7 +2,7 @@
   "outputDirectory": "public",
   "rewrites": [
     {
-      "source": "/((?!img/|app\\.|fx\\.).*)",
+      "source": X,
       "destination": "/index.html"
     }
   ],
