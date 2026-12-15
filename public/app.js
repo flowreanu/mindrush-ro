@@ -21,24 +21,45 @@ const BANNERS = [
 ];
 // efecte pe nume — prețurile reale sunt pe server (_shop_price)
 const NFX = [
-  ['gold','Aur curat','Strălucire de aur care trece prin nume',3000],
-  ['toxic','Toxic','Verde radioactiv care pulsează',3500],
-  ['ice','Gheață','Litere înghețate, cu fulg',4000],
-  ['neon','Neon','Tub de neon care pâlpâie',4000],
-  ['rainbow','Curcubeu','Toate culorile, în mișcare',5000],
-  ['fire','Inferno','Nume în flăcări',6000],
-  ['storm','Fulger','Fulgere care lovesc numele',7000],
-  ['royal','Regal','Violet și aur, cu coroană',8000],
-  ['dacian','Dacic','Roșu-auriu, cu lupul dacic',10000],
-  ['legend','Legendar','Aur incandescent cu sclipiri',15000]
+  ['gold','Aur curat','Strălucire de aur care trece prin nume',9000],
+  ['toxic','Toxic','Verde radioactiv care pulsează',10500],
+  ['ice','Gheață','Litere înghețate, cu fulg',12000],
+  ['neon','Neon','Tub de neon care pâlpâie',12000],
+  ['rainbow','Curcubeu','Toate culorile, în mișcare',15000],
+  ['fire','Inferno','Nume în flăcări',18000],
+  ['storm','Fulger','Fulgere care lovesc numele',21000],
+  ['royal','Regal','Violet și aur, cu coroană',24000],
+  ['dacian','Dacic','Roșu-auriu, cu lupul dacic',30000],
+  ['legend','Legendar','Aur incandescent cu sclipiri',45000]
 ];
+const PRS_TIERS = [[0,'Începător'],[1300,'Bun'],[1600,'Foarte bun'],[1900,'Expert'],[2200,'Maestru'],[2500,'Geniu']];
+const prsTier = v => PRS_TIERS.filter(t => v >= t[0]).pop()[1];
+function prsModal(p){
+  const ma = p.mc_answered || 0, mc = p.mc_correct || 0, na = p.num_answered || 0;
+  const acc = ma ? Math.round(mc / ma * 100) : 0;
+  const avgSec = mc ? (15 * (1 - (+p.mc_speed || 0) / mc)) : 0;
+  const prec = na ? Math.round((+p.num_score || 0) / na * 100) : 0;
+  const conf = Math.round((1 - Math.exp(-(ma + na) / 60)) * 100);
+  modal(`<h2 style="margin:0">PRS · ${nameHtml(p.nickname, p.name_fx)}</h2>
+    <p class="mute" style="margin:4px 0 0;font-size:13px">Scorul pe răspunsuri corecte — valoarea reală a jucătorului</p>
+    <div class="prsbig"><b>${fmt(p.prs || 1000)}</b><span>${prsTier(p.prs || 1000)}</span></div>
+    <div class="prsrows">
+      <div><span>Răspunsuri corecte la grile</span><b>${acc}% <small>(${fmt(mc)} din ${fmt(ma)})</small></b></div>
+      <div><span>Timp mediu la un răspuns corect</span><b>${mc ? avgSec.toFixed(2).replace('.', ',') + ' s' : '—'}</b></div>
+      <div><span>Precizie la întrebările cu număr</span><b>${na ? prec + '% <small>(' + fmt(na) + ' întrebări)</small>' : '—'}</b></div>
+      <div><span>Încredere (câte întrebări a jucat)</span><b>${conf}%</b></div>
+    </div>
+    <p class="mute" style="margin:6px 0 0;font-size:12.5px;line-height:1.5;text-align:left">PRS = 1000 + 2000 × (55% corectitudine la grile + 25% viteză la răspunsurile corecte + 20% precizie la numere) × încredere. Încrederea crește cu fiecare întrebare jucată, așa că un cont nou pornește de la 1000. Jocul rapid te pune cu jucători cu PRS apropiat.</p>
+    <button class="btn" id="prsx" style="margin-top:10px">Închide</button>`);
+  $('#prsx').onclick = closeModal;
+}
 const nameHtml = (n, fx) => `<span class="nfx${fx ? ' nfx-' + esc(fx) : ''}">${esc(n || '')}</span>`;
 let owned = new Set();
 async function loadOwned(){ owned = new Set(); if (!session) return; const { data } = await sb.from('owned_items').select('item'); (data || []).forEach(r => owned.add(r.item)); }
 const CATS = ['Cultură generală','Geografie','Știință','Matematică','Filme','Istorie'];
 const RANKS = [
-  {n:'Bronz',img:'bronz',min:0},{n:'Argint',img:'argint',min:5000},{n:'Aur',img:'aur',min:20000},
-  {n:'Platină',img:'platina',min:50000},{n:'Diamant',img:'diamant',min:120000},{n:'Legendă',img:'legenda',min:300000}
+  {n:'Bronz',img:'bronz',min:0},{n:'Argint',img:'argint',min:50000},{n:'Aur',img:'aur',min:200000},
+  {n:'Platină',img:'platina',min:500000},{n:'Diamant',img:'diamant',min:1200000},{n:'Legendă',img:'legenda',min:3000000}
 ];
 const LETTERS = ['A','B','C','D'];
 
@@ -126,7 +147,7 @@ document.addEventListener('click', e => {
 });
 window.addEventListener('popstate', route);
 // dacă site-ul a fost actualizat între timp, reîncărcăm pagina (altfel rămâne codul vechi în tab)
-const BUILD = '1797367492';
+const BUILD = '1797367921';
 async function checkBuild(){ try { const b = (await (await fetch('/build.txt', { cache: 'no-store' })).text()).trim(); if (b && /^\d+$/.test(b) && b !== BUILD) location.reload(); } catch {} }
 setInterval(checkBuild, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
 function setNav(k){ document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === k)); }
@@ -145,6 +166,7 @@ function route(){
   if (p === '/clasament') { setNav('clasament'); return leaderboard(); }
   if (p === '/magazin') { setNav('magazin'); return shop(); }
   if (p === '/profil') { setNav(''); return profilePage(); }
+  { const m = p.match(/^\/jucator\/([0-9a-f-]{36})$/); if (m) { setNav(''); return playerPage(m[1]); } }
   history.replaceState({}, '', '/'); home();
 }
 
@@ -199,6 +221,15 @@ function nickBar(id){
 const shine = '<span class="shine"></span>';
 
 /* ---------- home ---------- */
+// câți oameni reali sunt acum în meci / caută joc
+async function paintLive(){
+  const { data } = await sb.rpc('live_counts'); if (!data) return;
+  const txt = (pl, se) => `<span class="dot"></span><b>${fmt(pl)}</b> ${pl === 1 ? 'jucător' : 'jucători'} în meci · <b>${fmt(se)}</b> ${se === 1 ? 'caută' : 'caută'} joc`;
+  document.querySelectorAll('[data-live]').forEach(el => {
+    const k = el.dataset.live, pl = data[(k === 'mr' ? 'mr' : k) + '_playing'] || 0, se = data[(k === 'mr' ? 'mr' : k) + '_searching'] || 0;
+    el.innerHTML = txt(pl, se);
+  });
+}
 function home(){
   app.innerHTML = `
   <section class="hero">
@@ -211,6 +242,7 @@ function home(){
       <span class="tag2">⚡ JOC RAPID</span>
       <h2>Intră direct<br>în arenă</h2>
       <p>Te bagăm într-un meci cu jucători online. Pornește în câteva secunde.</p>
+      <div class="live" data-live="mr"></div>
       <div><button class="btn gold big" id="quick">${shine}JOACĂ ACUM</button></div>
     </div>
     <div class="card mode" style="background-image:url(/img/ui/card-friends.webp)">
@@ -225,8 +257,8 @@ function home(){
     <span class="soon new">NOU</span>
     <h2>DACIADA</h2>
     <p>Trei clanuri, o singură Dacie. Răspunde corect ca să ocupi ținuturi, apoi atacă-ți rivalii în dueluri. Fiecare cetate are 3 turnuri — dărâmă-le pe toate! Alege modul de joc:</p>
-    <div class="feats"><span>🗺️ 18 ținuturi</span><span>⚔️ Dueluri la sutimea de secundă</span><span>🏰 Cetăți cu 3 turnuri</span></div>
-    <div class="dmodes home">${Object.entries(DMODES).map(([k, m]) => `<div class="dmode"><b>${m.name}</b><span>${m.short}</span><div class="dmb"><button class="btn gold sm" data-q="${k}">${shine}⚔️ Luptă acum</button><button class="btn primary sm" data-c="${k}">Cu prietenii</button></div></div>`).join('')}</div>
+    <div class="feats"><span>🗺️ 18 ținuturi</span><span>🎯 Departajare cu numere</span><span>🏰 Cetăți cu 3 turnuri</span></div>
+    <div class="dmodes home">${Object.entries(DMODES).map(([k, m]) => `<div class="dmode"><b>${m.name}</b><span>${m.short}</span><div class="live" data-live="${k}"></div><div class="dmb"><button class="btn gold sm" data-q="${k}">${shine}⚔️ Luptă acum</button><button class="btn primary sm" data-c="${k}">Cu prietenii</button></div></div>`).join('')}</div>
     <div class="row dacrow"><input class="field" id="dcode" maxlength="5" placeholder="COD"><button class="btn" id="djoin">Intră cu codul</button></div>
   </section>
   <section class="howto">
@@ -234,6 +266,7 @@ function home(){
     <div class="card"><img src="/img/ui/fifty.webp" alt=""><div><b>Un 50/50 pe meci</b><span>Elimină două răspunsuri greșite când te încurcă o întrebare.</span></div></div>
     <div class="card"><img src="/img/ui/trophy.webp" alt=""><div><b>Urcă în clasament</b><span>Cu cont, punctele se adună. De la Bronz până la Legendă.</span></div></div>
   </section>`;
+  paintLive(); clearInterval(window.__liveIv); window.__liveIv = setInterval(() => { if (location.pathname === '/') paintLive(); else clearInterval(window.__liveIv); }, 10000);
   $('#quick').onclick = () => { const n = guestNick('nick'); if (n !== false) enter('quick_match', { p_nick: n }); };
   $('#create').onclick = () => { const n = guestNick('nick'); if (n !== false) enter('create_room', { p_nick: n }); };
   const join = () => { const c = $('#code').value.trim().toUpperCase(); if (c.length < 4) return toast('Scrie codul camerei.'); const n = guestNick('nick'); if (n !== false) enter('join_room', { p_code: c, p_nick: n }); };
@@ -497,19 +530,19 @@ function roomPage(roomId){
 
 /* ---------- leaderboard ---------- */
 async function leaderboard(){
-  app.innerHTML = `<div class="pagehead"><img src="/img/ui/trophy.webp" alt=""><div><h1>Clasament</h1><p class="mute" style="margin:4px 0 0">Top 50 jucători după punctele din toate meciurile.</p></div></div><div id="lbpod"></div><div class="card lb" id="lb"><div class="big-center" style="padding:40px"><div class="spin"></div></div></div>`;
-  const { data, error } = await sb.from('profiles').select('nickname,avatar,total_points,wins,games,name_fx')
+  app.innerHTML = `<div class="pagehead"><img src="/img/ui/trophy.webp" alt=""><div><h1>Clasament</h1><p class="mute" style="margin:4px 0 0">Top 50 jucători după PMJ — punctele din meciurile jucate. Apasă pe un jucător ca să-i vezi profilul și PRS-ul.</p></div></div><div id="lbpod"></div><div class="card lb" id="lb"><div class="big-center" style="padding:40px"><div class="spin"></div></div></div>`;
+  const { data, error } = await sb.from('profiles').select('id,nickname,avatar,total_points,wins,games,name_fx')
     .not('nickname','is',null).order('total_points', { ascending:false }).limit(50);
   if (error) return toast(errMsg(error));
   const pod = (p, k) => p ? `<div class="pod p${k}"><img src="${AV(p.avatar)}" alt=""><span class="nm">${nameHtml(p.nickname, p.name_fx)}</span><span class="sc">${fmt(p.total_points)}</span><div class="bar">${k}</div></div>` : '';
   if (data.length) $('#lbpod').innerHTML = `<div class="lbpod podium">${pod(data[1],2)}${pod(data[0],1)}${pod(data[2],3)}</div>`;
   $('#lb').innerHTML = data.length ? data.map((p,i) => `
-    <div class="lb-row">
+    <a class="lb-row" href="/jucator/${p.id}" data-link>
       <span class="pos">${i+1}</span><img class="av" src="${AV(p.avatar)}" alt="">
       <span><span class="n">${nameHtml(p.nickname, p.name_fx)}</span><br><span class="mute" style="font-size:13px">${p.games} meciuri · ${p.wins} victorii</span></span>
       <img class="rank" src="/img/ranks/${rankOf(p.total_points).img}.webp" alt="" title="${rankOf(p.total_points).n}">
-      <span class="p">${fmt(p.total_points)}</span>
-    </div>`).join('') : '<p class="mute" style="padding:24px;text-align:center">Încă nu e nimeni în clasament. Fii primul! ⚡</p>';
+      <span class="p">${fmt(p.total_points)} <small class="mute">PMJ</small></span>
+    </a>`).join('') : '<p class="mute" style="padding:24px;text-align:center">Încă nu e nimeni în clasament. Fii primul! ⚡</p>';
 }
 
 /* ---------- shop ---------- */
@@ -531,7 +564,7 @@ function shop(){
   if (shopTab === 'av') body = `<div class="items">${LEGENDS.map(([id, n, pr]) => `<div class="card item ${owned.has('av:' + id) ? 'owned' : ''}"><div class="halo"><img src="${AV(id)}" alt=""></div><div class="nm">${esc(n)}</div><div class="pr">${fmt(pr)} puncte</div><div style="margin-top:10px">${btn('av:' + id, pr, 'av', id)}</div></div>`).join('')}</div>`;
   if (shopTab === 'bn') body = `<div class="banners">${BANNERS.map(([id, n, pr]) => `<div class="bncard"><div class="banner" style="background-image:url(/img/banners/${id}.webp)"><span>${esc(n)}</span></div><div class="buyrow" style="margin-top:10px"><b style="color:var(--gold);font-family:var(--display);font-size:14px">${fmt(pr)} puncte</b>${btn('bn:' + id, pr, 'bn', id)}</div></div>`).join('')}</div>`;
   app.innerHTML = `
-  <div class="shop-top"><div><h1>💎 Magazin</h1><p class="mute" style="margin:6px 0 0">Cheltuie punctele câștigate în meciuri. Clasamentul nu scade — el ține cont de toate punctele strânse vreodată.</p></div>
+  <div class="shop-top"><div><h1>💎 Magazin</h1><p class="mute" style="margin:6px 0 0">Cheltuie punctele câștigate în meciuri. PMJ-ul și rangul tău nu scad când cumperi — ele țin cont de toate punctele strânse vreodată.</p></div>
     ${profile ? `<div class="wallet">Ai <b>${fmt(bal)}</b> puncte</div>` : `<a class="btn gold" href="/profil" data-link>Intră în cont ca să cumperi</a>`}</div>
   <div class="shop-tabs">${tabs.map(([k, n]) => `<button class="${shopTab === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>
   ${body}`;
@@ -592,15 +625,16 @@ function profilePage(){
       <div class="who">
         <h1>${nameHtml(p.nickname || '—', p.name_fx)} <button class="btn sm" id="ed">✏️ Schimbă</button></h1>
         <div class="rankline"><img src="/img/ranks/${rk.img}.webp" alt=""><div><b>${rk.n}</b><div class="prog"><i style="width:${Math.max(3, rk.pct)}%"></i></div>
-          <span class="mute" style="font-size:12.5px;font-weight:600">${rk.next ? `${fmt(rk.next.min - p.total_points)} puncte până la ${rk.next.n}` : 'Rang maxim atins 👑'}</span></div></div>
+          <span class="mute" style="font-size:12.5px;font-weight:600">${rk.next ? `${fmt(rk.next.min - p.total_points)} PMJ până la ${rk.next.n}` : 'Rang maxim atins 👑'}</span></div></div>
       </div>
       <button class="btn sm" id="lo">Ieși din cont</button>
     </div>
     <div class="stats">
-      <div class="stat"><b style="color:var(--gold)">${fmt(p.balance)}</b><span>Puncte</span></div>
+      <div class="stat"><b style="color:var(--gold)">${fmt(p.total_points)}</b><span>PMJ · puncte din meciuri</span></div>
+      <div class="stat"><b>${fmt(p.balance)}</b><span>Puncte de cheltuit</span></div>
       <div class="stat"><b>${fmt(p.games)}</b><span>Meciuri</span></div>
       <div class="stat"><b>${fmt(p.wins)}</b><span>Victorii</span></div>
-      <div class="stat"><b>${acc}%</b><span>Răspunsuri corecte</span></div>
+      <div class="stat prsstat"><b>PRS</b><button class="btn sm gold" id="prsbtn">Detalii</button></div>
     </div>
   </div>
   <div class="card section" style="margin-top:20px">
@@ -620,6 +654,7 @@ function profilePage(){
   app.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => equip('fx', b.dataset.fx || null));
   app.querySelectorAll('[data-bn]').forEach(b => b.onclick = () => equip('bn', b.dataset.bn || null));
   $('#ed').onclick = () => nickModal(false);
+  $('#prsbtn').onclick = () => prsModal(p);
   $('#lo').onclick = async () => { await sb.auth.signOut(); navigate('/'); };
   app.querySelectorAll('.avopt').forEach(b => b.onclick = async () => {
     if (b.dataset.lock) { shopTab = 'av'; return navigate('/magazin'); }
@@ -627,6 +662,30 @@ function profilePage(){
     if (error) return toast(errMsg(error));
     profile.avatar = b.dataset.av; renderMe(); profilePage();
   });
+}
+
+async function playerPage(id){
+  app.innerHTML = '<div class="big-center" style="padding:60px"><div class="spin"></div></div>';
+  const { data: p, error } = await sb.from('profiles').select('id,nickname,avatar,banner,name_fx,total_points,games,wins,prs,mc_answered,mc_correct,mc_speed,num_answered,num_score').eq('id', id).maybeSingle();
+  if (error || !p || !p.nickname) { app.innerHTML = '<div class="card" style="padding:40px;text-align:center"><h2>Jucătorul nu există</h2><a class="btn" href="/clasament" data-link>Înapoi la clasament</a></div>'; return; }
+  const rk = rankOf(p.total_points);
+  app.innerHTML = `
+  <div class="card">
+    <div class="prof-banner" ${p.banner ? `style="background-image:url(/img/banners/${esc(p.banner)}.webp)"` : ''}></div>
+    <div class="prof-head">
+      <img class="av" src="${AV(p.avatar)}" alt="">
+      <div class="who"><h1>${nameHtml(p.nickname, p.name_fx)}</h1>
+        <div class="rankline"><img src="/img/ranks/${rk.img}.webp" alt=""><div><b>${rk.n}</b><div class="prog"><i style="width:${Math.max(3, rk.pct)}%"></i></div></div></div></div>
+      <a class="btn sm" href="/clasament" data-link>← Clasament</a>
+    </div>
+    <div class="stats">
+      <div class="stat"><b style="color:var(--gold)">${fmt(p.total_points)}</b><span>PMJ · puncte din meciuri</span></div>
+      <div class="stat"><b>${fmt(p.games)}</b><span>Meciuri</span></div>
+      <div class="stat"><b>${fmt(p.wins)}</b><span>Victorii</span></div>
+      <div class="stat prsstat"><b>PRS</b><button class="btn sm gold" id="prsbtn">Detalii</button></div>
+    </div>
+  </div>`;
+  $('#prsbtn').onclick = () => prsModal(p);
 }
 
 /* ---------- boot ---------- */

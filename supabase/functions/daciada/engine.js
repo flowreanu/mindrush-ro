@@ -620,7 +620,23 @@ export function applyMove(state, userId, move, now = Date.now()) {
   }
 }
 
+// statistici pentru PRS: grile (corect + viteză) și întrebări cu număr (precizie)
+export function precision(v, a) {
+  const d = Math.abs(v - a), scale = a >= 1000 && a <= 2100 ? 8 : Math.max(1, Math.abs(a) * 0.1);
+  return Math.exp(-d / scale);
+}
+function recordStats(s) {
+  if (!s.q) return;
+  s.stats = s.stats || {};
+  const max = s.q.kind === 'num' ? NUM_MS : s.phase === 'conq-q' ? CONQ_Q_MS : Q_MS;
+  for (const [k, a] of Object.entries(s.answers || {})) {
+    const st = (s.stats[k] = s.stats[k] || { ma: 0, mc: 0, ms: 0, na: 0, ns: 0 });
+    if (s.q.kind === 'num') { if (!Number.isFinite(a.v)) continue; st.na += 1; st.ns += precision(a.v, s.q.answer); }
+    else { st.ma += 1; if (a.c === s.q.answer) { st.mc += 1; st.ms += Math.max(0, 1 - a.t / max); } }
+  }
+}
 function resolveQuestion(s, now) {
+  recordStats(s);
   if (s.phase === 'expand-q') resolveExpand(s, now);
   else if (s.phase === 'battle-q') resolveBattle(s, now);
   else if (s.phase === 'conq-q') resolveConquest(s, now);

@@ -48,7 +48,7 @@ async function whoAmI(req) {
   if (jwt.split('.').length !== 3) return null;
   const { data } = await db.auth.getUser(jwt);
   if (!data?.user) return null;
-  const { data: p } = await db.from('profiles').select('id,nickname,avatar,name_fx').eq('id', data.user.id).maybeSingle();
+  const { data: p } = await db.from('profiles').select('id,nickname,avatar,name_fx,prs').eq('id', data.user.id).maybeSingle();
   return p;
 }
 
@@ -89,7 +89,7 @@ function runBots(s, now) {
 function sanitize(s, meId) {
   const c = structuredClone(s);
   const me = c.players.findIndex((p) => p.id === meId);
-  delete c.qpool; delete c.npool; delete c.nused; delete c.botPlan; delete c.pending; delete c.turnBase;
+  delete c.qpool; delete c.npool; delete c.nused; delete c.stats; delete c.botPlan; delete c.pending; delete c.turnBase;
   if (c.q && QPHASES.includes(c.phase)) {
     delete c.q.answer;
     c.answers = Object.fromEntries(Object.entries(c.answers || {}).map(([k, v]) => [k, +k === me ? v : { done: true }]));
@@ -108,7 +108,9 @@ async function award(s, gameId) {
     const i = s.players.findIndex((p) => p.id === r.id);
     if (i < 0) continue;
     const rank = order.indexOf(i);
-    await db.rpc('dg_award', { p_profile: r.profile_id, p_points: [1500, 800, 400][rank] || 400, p_win: rank === 0 });
+    const st = (s.stats || {})[i] || { ma: 0, mc: 0, ms: 0, na: 0, ns: 0 };
+    await db.rpc('dg_award', { p_profile: r.profile_id, p_points: [1500, 800, 400][rank] || 400, p_win: rank === 0,
+      p_ma: st.ma, p_mc: st.mc, p_ms: +st.ms.toFixed(4), p_na: st.na, p_ns: +st.ns.toFixed(4) });
   }
   return s;
 }
@@ -193,9 +195,15 @@ Deno.serve(async (req) => {
       const prof = await whoAmI(req);
       const nick = cleanNick(b.nick, prof);
       if (b.action === 'quick') {
-        const { data: open } = await db.from('dg_games').select('*').eq('kind', 'public').eq('mode', mode)
-          .gt('start_at', new Date(Date.now() + 2500).toISOString()).order('start_at').limit(5);
-        for (const g of open || []) {
+        const { data: open0 } = await db.from('dg_games').select('*').eq('kind', 'public').eq('mode', mode)
+          .gt('start_at', new Date(Date.now() + 2500).toISOString()).order('start_at').limit(10);
+        // te punem cu jucători de valoare apropiată (PRS), nu după PMJ
+        const myPrs = prof?.prs ?? 1000;
+        const { data: prsRows } = open0?.length ? await db.rpc('dg_games_prs', { p_games: open0.map((g) => g.id) }) : { data: [] };
+        const prsOf = Object.fromEntries((prsRows || []).map((r) => [r.game_id, +r.prs]));
+        const open = (open0 || []).filter((g) => Math.abs((prsOf[g.id] ?? 1000) - myPrs) <= 400)
+          .sort((a, b) => Math.abs((prsOf[a.id] ?? 1000) - myPrs) - Math.abs((prsOf[b.id] ?? 1000) - myPrs));
+        for (const g of open) {
           if (g.state.status !== 'lobby' || g.state.players.length >= 3) continue;
           try { const pid = await joinGame(g, nick, token, prof); return json({ game: g.id, code: g.code, player: pid }); } catch (_) { /* try next */ }
         }
