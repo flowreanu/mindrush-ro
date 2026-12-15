@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { sfx, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=6';
-import { mountDaciada } from '/daciada.js?v=2';
+import { mountDaciada, dacCall, MODES as DMODES } from '/daciada.js?v=3';
 
 const sb = createClient('https://cbtlgfaksrgshwlarcaq.supabase.co', 'sb_publishable_9z7bGOz4dGyhFS3PZqErqw_xDOs3x5T');
 
@@ -153,11 +153,12 @@ async function enter(rpcName, args){
   saveRoom(data.room_id, data.player_id);
   navigate('/meci/' + data.room_id);
 }
-async function enterDac(rpcName, args){
-  const { data, error } = await sb.rpc(rpcName, { ...args, p_token: TOKEN });
-  if (error) { const m = errMsg(error); if (m.includes('nickname din profil')) nickModal(true); else toast(m); return; }
-  saveRoom(data.room_id, data.player_id);
-  navigate('/daciada/' + data.room_id);
+async function enterDac(action, args){
+  try {
+    const d = await dacCall(sb, { action, token: TOKEN, ...args });
+    saveRoom(d.game, d.player);
+    navigate('/daciada/' + d.game);
+  } catch (e) { const m = e.message; if (m.includes('nickname din profil')) nickModal(true); else toast(m); }
 }
 const DCTX = { sb, TOKEN, rooms, $, app, esc, fmt, AV, toast, errMsg, navigate: p => navigate(p), sfx, confetti, burst, profile: () => profile, store, enterDac };
 function dacJoinPage(code){
@@ -169,7 +170,7 @@ function dacJoinPage(code){
     <div style="width:100%">${nickBar('nick')}</div>
     <button class="btn gold big" id="go">${shine}INTRĂ ÎN BĂTĂLIE</button>
   </div>`;
-  $('#go').onclick = () => { const n = guestNick('nick'); if (n !== false) enterDac('dac_join', { p_code: code, p_nick: n }); };
+  $('#go').onclick = () => { const n = guestNick('nick'); if (n !== false) enterDac('join', { code, nick: n }); };
 }
 function nickBar(id){
   if (profile?.nickname) return `<div class="card nickbar"><img src="${AV(profile.avatar)}" alt=""><div style="flex:1;text-align:left"><div style="font-family:var(--display);font-weight:800;font-size:18px">${esc(profile.nickname)}</div><small>Punctele se salvează în cont · ${fmt(profile.balance)} puncte</small></div><img src="/img/ranks/${rankOf(profile.total_points).img}.webp" alt="" style="box-shadow:none;border-radius:0;width:48px;height:48px;object-fit:contain"></div>`;
@@ -203,9 +204,10 @@ function home(){
   <section class="card daciada">
     <span class="soon new">NOU</span>
     <h2>DACIADA</h2>
-    <p>Trei clanuri, o singură Dacie. Răspunde corect ca să ocupi ținuturi, apoi atacă-ți rivalii în dueluri. Fiecare cetate are 3 turnuri — dărâmă-le pe toate!</p>
+    <p>Trei clanuri, o singură Dacie. Răspunde corect ca să ocupi ținuturi, apoi atacă-ți rivalii în dueluri. Fiecare cetate are 3 turnuri — dărâmă-le pe toate! Alege modul de joc:</p>
     <div class="feats"><span>🗺️ 18 ținuturi</span><span>⚔️ Dueluri la sutimea de secundă</span><span>🏰 Cetăți cu 3 turnuri</span></div>
-    <div class="row dacrow"><button class="btn gold" id="dquick">${shine}⚔️ LUPTĂ ACUM</button><button class="btn primary" id="dcreate">Cameră cu prietenii</button><input class="field" id="dcode" maxlength="5" placeholder="COD"><button class="btn" id="djoin">Intră</button></div>
+    <div class="dmodes home">${Object.entries(DMODES).map(([k, m]) => `<div class="dmode"><b>${m.name}</b><span>${m.short}</span><div class="dmb"><button class="btn gold sm" data-q="${k}">${shine}⚔️ Luptă acum</button><button class="btn primary sm" data-c="${k}">Cu prietenii</button></div></div>`).join('')}</div>
+    <div class="row dacrow"><input class="field" id="dcode" maxlength="5" placeholder="COD"><button class="btn" id="djoin">Intră cu codul</button></div>
   </section>
   <section class="howto">
     <div class="card"><img src="/img/ui/stopwatch.webp" alt=""><div><b>Răspunde rapid</b><span>15 secunde pe întrebare. Cu cât răspunzi mai repede, cu atât iei mai multe puncte.</span></div></div>
@@ -217,9 +219,9 @@ function home(){
   const join = () => { const c = $('#code').value.trim().toUpperCase(); if (c.length < 4) return toast('Scrie codul camerei.'); const n = guestNick('nick'); if (n !== false) enter('join_room', { p_code: c, p_nick: n }); };
   $('#join').onclick = join;
   $('#code').onkeydown = e => { if (e.key === 'Enter') join(); };
-  $('#dquick').onclick = () => { const n = guestNick('nick'); if (n !== false) enterDac('dac_quick', { p_nick: n }); };
-  $('#dcreate').onclick = () => { const n = guestNick('nick'); if (n !== false) enterDac('dac_create', { p_nick: n }); };
-  $('#djoin').onclick = () => { const c = $('#dcode').value.trim().toUpperCase(); if (c.length < 4) return toast('Scrie codul camerei.'); const n = guestNick('nick'); if (n !== false) enterDac('dac_join', { p_code: c, p_nick: n }); };
+  app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const n = guestNick('nick'); if (n !== false) enterDac('quick', { mode: b.dataset.q, nick: n }); });
+  app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const n = guestNick('nick'); if (n !== false) enterDac('create', { mode: b.dataset.c, nick: n }); });
+  $('#djoin').onclick = () => { const c = $('#dcode').value.trim().toUpperCase(); if (c.length < 4) return toast('Scrie codul camerei.'); const n = guestNick('nick'); if (n !== false) enterDac('join', { code: c, nick: n }); };
 }
 
 function joinPage(code){

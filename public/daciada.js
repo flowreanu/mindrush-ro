@@ -1,261 +1,346 @@
 import { MAP } from '/daciada-map.js?v=1';
 
-const SEAT = [
+export const FN = 'https://cbtlgfaksrgshwlarcaq.supabase.co/functions/v1/daciada';
+const KEY = 'sb_publishable_9z7bGOz4dGyhFS3PZqErqw_xDOs3x5T';
+export const MODES = {
+  blitz: { name: 'Asaltul Dacic', short: 'Cetăți fixe · întrebări rapide pentru ținuturi, apoi atac' },
+  conquest: { name: 'Regatul lui Burebista', short: 'Îți alegi cetatea · împărțiți harta pe rând, apoi război' },
+};
+const COL = [
   { c:'#D2463A', d:'#A8291F', clan:'Clanul Lupilor',    blz:'blazon-lup' },
   { c:'#3B78D0', d:'#1F4F9A', clan:'Clanul Vulturilor', blz:'blazon-vultur' },
   { c:'#46A156', d:'#2B7337', clan:'Clanul Urșilor',    blz:'blazon-urs' },
 ];
 const IMG = n => `/img/daciada/${n}.webp`;
 const LET = ['A','B','C','D'];
-const sec2 = ms => (ms/1000).toFixed(2).replace('.', ',') + ' s';
+const sec2 = ms => (Math.max(0, ms)/1000).toFixed(2).replace('.', ',') + ' s';
+const CELL = Object.fromEntries(MAP.cells.map(c => [String(c.id), c]));
+const ADJ = Object.fromEntries(MAP.cells.map(c => [String(c.id), c.nb.map(String)]));
+const RIDS = Object.keys(CELL);
+const QPH = ['expand-q','battle-q','conq-q','tie-q'];
+const RPH = ['expand-result','battle-result','conq-result','tie-result'];
 
-export function mountDaciada(ctx, roomId){
-  const { sb, TOKEN, rooms, $, app, esc, fmt, AV, toast, errMsg, navigate, sfx, confetti, burst, profile, store, enterDac } = ctx;
-  const playerId = rooms[roomId];
-  if (!playerId) { toast('Nu ești în camera asta.'); navigate('/'); return () => {}; }
+export async function dacCall(sb, body){
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(FN, { method:'POST', headers:{ 'Content-Type':'application/json', apikey: KEY, Authorization: 'Bearer ' + (session?.access_token || KEY) }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: 'Eroare de rețea' }));
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+
+/* rules mirrored from the engine, only to highlight what you may click */
+const ownedBy = (s, i) => RIDS.filter(r => s.owner[r] === i);
+const free = s => RIDS.filter(r => s.owner[r] === null);
+const adjMine = (s, i, r) => ownedBy(s, i).some(m => ADJ[m].includes(r));
+function validFor(s, i){
+  if (['expand-pick','tie-pick','start-pick'].includes(s.phase)) {
+    const f = free(s); if (s.phase !== 'expand-pick') return f;
+    const a = f.filter(r => adjMine(s, i, r)); return a.length ? a : f;
+  }
+  if (s.phase === 'battle-select') {
+    const enemy = RIDS.filter(r => s.owner[r] !== null && s.owner[r] !== i);
+    const a = enemy.filter(r => adjMine(s, i, r)); return a.length ? a : enemy.filter(r => !s.castle[r]);
+  }
+  if (s.phase === 'conq-target') {
+    const taken = Object.values(s.conq?.targets || {}).filter(Boolean);
+    const f = free(s).filter(r => !taken.includes(r));
+    if (!ownedBy(s, i).length) return f;
+    const a = f.filter(r => adjMine(s, i, r)); return a.length ? a : f;
+  }
+  return [];
+}
+function actor(s){
+  if (s.phase === 'expand-pick' || s.phase === 'tie-pick') return s.picks?.[0];
+  if (s.phase === 'start-pick' || s.phase === 'conq-target') return s.conq?.order?.[s.conq.turn];
+  if (s.phase === 'battle-select') return s.battle?.attacker;
+  return null;
+}
+function answerers(s){
+  if (s.phase === 'expand-q' || s.phase === 'tie-q') return s.players.map((_, i) => i);
+  if (s.phase === 'battle-q') return [s.battle.attacker, s.battle.defender];
+  if (s.phase === 'conq-q') return s.players.map((_, i) => i).filter(i => s.conq.targets[i]);
+  return [];
+}
+
+export function mountDaciada(ctx, gameId){
+  const { sb, TOKEN, rooms, $, app, esc, fmt, AV, toast, navigate, sfx, confetti, burst, profile, store, enterDac } = ctx;
+  if (!rooms[gameId]) { toast('Nu ești în camera asta.'); navigate('/'); return () => {}; }
   document.body.classList.add('dacia');
   app.innerHTML = `<div class="dac">
-    <div class="dac-top"><img class="dac-logo" src="${IMG('logo')}" alt="Daciada"><div class="dac-banner" id="dban"><img src="${IMG('clepsidra')}" alt=""><span id="dbt">Se încarcă…</span><b id="dsec"></b></div><div class="dac-round" id="dround"></div></div>
+    <div class="dac-top"><img class="dac-logo" src="${IMG('logo')}" alt="Daciada"><div class="dac-banner"><img src="${IMG('clepsidra')}" alt=""><span id="dbt">Se încarcă…</span><b id="dsec"></b></div><div class="dac-round" id="dround"></div></div>
     <div class="dac-stage" id="dstage"></div>
     <div class="dac-plates" id="dplates"></div>
     <div class="dac-log" id="dlog"></div>
     <div class="dac-modal hidden" id="dmodal"></div>
+    <div class="dac-flash hidden" id="dflash"></div>
   </div>`;
-  const R = { st:null, off:null, best:1e9, alive:true, busy:false, key:'', mapBuilt:false, lastLog:'', lastSec:null };
-  const args = { p_room: roomId, p_player: playerId, p_token: TOKEN };
-  const now = () => Date.now()/1000 + (R.off || 0);
+  const R = { st:null, me:-1, off:0, best:1e9, alive:true, busy:false, built:false, mkey:'', bseq:0, lastSec:null, evs:new Set(), akey:'' };
+  const now = () => Date.now() + R.off;
+  const name = i => esc(R.st.players[i]?.name || '?');
+  const colOf = i => COL[R.st.players[i]?.color ?? i] || COL[0];
 
-  async function poll(){
-    if (R.busy || !R.alive) return; R.busy = true;
-    const t0 = Date.now(); const { data, error } = await sb.rpc('dac_poll', args); const rtt = Date.now() - t0; R.busy = false;
-    if (!R.alive) return;
-    if (error) { const m = errMsg(error); toast(m); if (m.includes('Sesiune')) { R.alive = false; navigate('/'); } return; }
-    if (R.off == null || rtt < R.best * 1.5) { const o = data.now - (t0 + rtt/2)/1000; R.off = R.off == null ? o : (rtt < R.best ? o : R.off*.8 + o*.2); R.best = Math.min(R.best, rtt); }
-    R.st = data; render();
+  async function call(action, extra = {}){
+    const t0 = Date.now();
+    try {
+      const d = await dacCall(sb, { action, game: gameId, token: TOKEN, ...extra });
+      const rtt = Date.now() - t0;
+      if (rtt < R.best * 1.5) { const o = d.now - (t0 + rtt/2); R.off = R.best === 1e9 ? o : (rtt < R.best ? o : R.off*.8 + o*.2); R.best = Math.min(R.best, rtt); }
+      if (!R.alive) return;
+      R.st = { ...d.state, code: d.code, kind: d.kind, start_at: d.start_at }; R.me = d.me;
+      render();
+      return d;
+    } catch (e) {
+      toast(e.message);
+      if (String(e.message).includes('Sesiune')) { R.alive = false; navigate('/'); }
+    }
   }
-  const iv = setInterval(poll, 700);
+  async function poll(){ if (R.busy || !R.alive) return; R.busy = true; await call('poll'); R.busy = false; }
+  const iv = setInterval(poll, 1000);
   let raf; const loop = () => { tick(); raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop);
   poll();
 
-  const P = seat => R.st.players.find(p => p.seat === seat) || { nick:'?', avatar:'default-fz' };
-  const nick = seat => esc(P(seat).nick);
-
   /* ---------- map ---------- */
-  function buildMap(){
-    const pats = SEAT.map((s,i) => [
+  function build(){
+    const pats = COL.map((s,i) => [
       `<pattern id="dp0" width="34" height="20" patternUnits="userSpaceOnUse"><rect width="34" height="20" fill="${s.c}"/><path d="M0,14 L8.5,6 L17,14 L25.5,6 L34,14" fill="none" stroke="${s.d}" stroke-width="3" opacity=".55"/></pattern>`,
       `<pattern id="dp1" width="26" height="26" patternUnits="userSpaceOnUse"><rect width="26" height="26" fill="${s.c}"/><path d="M13,3 L23,13 L13,23 L3,13 Z" fill="none" stroke="${s.d}" stroke-width="2.6" opacity=".55"/><circle cx="13" cy="13" r="2.4" fill="${s.d}" opacity=".5"/></pattern>`,
       `<pattern id="dp2" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="${s.c}"/><path d="M8,8 L16,16 M16,8 L8,16" stroke="${s.d}" stroke-width="2.8" stroke-linecap="round" opacity=".55"/></pattern>`][i]).join('');
     const terr = MAP.cells.map(c => `<path class="terr" data-id="${c.id}" d="${c.d}"/>`).join('');
     const borders = MAP.cells.map(c => `<path d="${c.d}" fill="none" stroke="#4A2E14" stroke-width="4.5" stroke-linejoin="round" pointer-events="none"/>`).join('');
-    const labels = MAP.cells.filter(c => c.cap < 0).map(c => `<g class="lbl" pointer-events="none"><text x="${c.cx}" y="${c.cy}" class="tname">${c.n}</text><g transform="translate(${c.cx},${c.cy+18})"><rect x="-19" y="-10" width="38" height="20" rx="10" fill="#F4E9C8" stroke="#4A2E14" stroke-width="2"/><text y="4.5" class="tval">${c.v}</text></g></g>`).join('');
-    const caps = MAP.cells.filter(c => c.cap >= 0).map(c => `<g class="capg" data-cap="${c.id}" transform="translate(${c.cx},${c.cy})" pointer-events="none"><circle r="44" fill="url(#dgold)" stroke="#6B4310" stroke-width="3" filter="url(#dds)"/><circle r="35" fill="#3A2510"/><image class="capimg" href="${IMG('cetate-3')}" x="-34" y="-36" width="68" height="68" clip-path="url(#dcc)"/><text y="-56" class="pname"></text><text y="64" class="tname">${c.n}</text></g>`).join('');
+    const labels = MAP.cells.map(c => `<g class="lbl" data-l="${c.id}" pointer-events="none"><text x="${c.cx}" y="${c.cy}" class="tname">${c.n}</text><g transform="translate(${c.cx},${c.cy+18})"><rect x="-19" y="-10" width="38" height="20" rx="10" fill="#F4E9C8" stroke="#4A2E14" stroke-width="2"/><text y="4.5" class="tval"></text></g></g>`).join('');
     $('#dstage').innerHTML = `<svg class="dac-map" viewBox="-20 -20 ${MAP.W+40} ${MAP.H+40}"><defs>${pats}
       <linearGradient id="dgold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE7A0"/><stop offset=".5" stop-color="#E0A93A"/><stop offset="1" stop-color="#9A6316"/></linearGradient>
       <clipPath id="dcc"><circle r="34"/></clipPath>
       <filter id="dds" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-opacity=".45"/></filter>
       <filter id="dsh" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000" flood-opacity=".6"/></filter></defs>
       <path d="${MAP.outline}" fill="#E9DFBC" stroke="#4A2E14" stroke-width="12" stroke-linejoin="round" filter="url(#dsh)"/>
-      <g id="dterr">${terr}</g>${borders}<path d="${MAP.outline}" fill="none" stroke="#4A2E14" stroke-width="7" stroke-linejoin="round" pointer-events="none"/>
-      <g id="dhl"></g>${labels}<g id="darrow"></g>${caps}</svg>`;
-    $('#dstage').querySelectorAll('.terr').forEach(el => el.addEventListener('click', () => pick(+el.dataset.id)));
-    R.mapBuilt = true;
+      <g>${terr}</g>${borders}<path d="${MAP.outline}" fill="none" stroke="#4A2E14" stroke-width="7" stroke-linejoin="round" pointer-events="none"/>
+      <g id="dhl" pointer-events="none"></g>${labels}<g id="dmarks" pointer-events="none"></g><g id="darrow" pointer-events="none"></g><g id="dcaps" pointer-events="none"></g></svg>`;
+    $('#dstage').querySelectorAll('.terr').forEach(el => el.addEventListener('click', () => clickTerr(el.dataset.id)));
+    R.built = true;
   }
 
   function paintMap(){
-    const s = R.st;
-    if (!R.mapBuilt) buildMap();
-    const mine = (s.phase === 'exp_pick' || s.phase === 'bat_pick') && s.cur === s.me;
-    const valid = new Set(mine ? (s.valid || []) : []);
+    const s = R.st; if (!R.built) build();
+    const mine = actor(s) === R.me && s.status === 'playing';
+    const valid = new Set(mine ? validFor(s, R.me) : []);
     $('#dstage').querySelectorAll('.terr').forEach(el => {
-      const id = +el.dataset.id, o = s.owners[id];
-      el.setAttribute('fill', o >= 0 ? `url(#dp${o})` : '#E9DFBC');
+      const id = el.dataset.id, o = s.owner[id];
+      el.setAttribute('fill', o !== null && o !== undefined ? `url(#dp${s.players[o]?.color ?? o})` : '#E9DFBC');
       el.classList.toggle('valid', valid.has(id));
       el.classList.toggle('dim', mine && !valid.has(id));
     });
-    $('#dstage').querySelectorAll('.capg').forEach(g => {
-      const id = +g.dataset.cap, o = s.owners[id];
-      const tw = o >= 0 ? s.towers[o] : 3;
-      const capOf = MAP.cells[id].cap; // original owner index of this capital slot
-      g.querySelector('.capimg').setAttribute('href', IMG('cetate-' + Math.max(1, Math.min(3, o >= 0 && s.alive[o] ? tw : 1))));
-      g.querySelector('.pname').textContent = o >= 0 ? P(o).nick : '';
+    $('#dstage').querySelectorAll('.lbl').forEach(g => {
+      const id = g.dataset.l;
+      g.style.display = s.castle?.[id] ? 'none' : '';
+      g.querySelector('.tval').textContent = s.value?.[id] ?? 200;
     });
-    // highlight + arrow for the current attack
+    $('#dcaps').innerHTML = Object.entries(s.castle || {}).map(([rid, hp]) => {
+      const c = CELL[rid], o = s.owner[rid];
+      return `<g transform="translate(${c.cx},${c.cy})"><circle r="44" fill="url(#dgold)" stroke="#6B4310" stroke-width="3" filter="url(#dds)"/><circle r="35" fill="#3A2510"/><image href="${IMG('cetate-' + Math.max(1, Math.min(3, hp)))}" x="-34" y="-36" width="68" height="68" clip-path="url(#dcc)"/>
+        <g transform="translate(0,30)">${[0,1,2].map(k => `<circle cx="${(k-1)*13}" cy="0" r="5" fill="${k < hp ? '#FFD36B' : '#3A2510'}" stroke="#2A1606" stroke-width="2"/>`).join('')}</g>
+        <text y="-56" class="pname">${o !== null && o !== undefined ? name(o) : ''}</text><text y="64" class="tname">${c.n}</text></g>`;
+    }).join('');
+    let marks = '';
+    if (s.conq && ['conq-target','ready','conq-q','conq-result'].includes(s.phase)) {
+      Object.entries(s.conq.targets || {}).forEach(([i, rid]) => { if (!rid) return; const c = CELL[rid];
+        marks += `<image href="${IMG(colOf(+i).blz)}" x="${c.cx-20}" y="${c.cy-58}" width="40" height="44"/>`; });
+    }
+    $('#dmarks').innerHTML = marks;
     let hl = '', ar = '';
-    if (s.target != null && ['bat_q','bat_reveal'].includes(s.phase)) {
-      const T = MAP.cells[s.target];
+    const b = s.battle;
+    if (b?.target != null && ['ready','battle-q','battle-result'].includes(s.phase)) {
+      const T = CELL[b.target];
       hl = `<path d="${T.d}" fill="#fff" opacity=".2"/><path d="${T.d}" fill="none" stroke="#FFF4C8" stroke-width="7" stroke-linejoin="round" class="pulse"/>`;
-      const from = T.nb.map(i => MAP.cells[i]).find(c => s.owners[c.id] === s.attacker);
+      const from = T.nb.map(String).map(i => CELL[i]).find(c => s.owner[c.id] === b.attacker);
       if (from) {
-        const ax = from.cx, ay = from.cy - 30, bx = T.cx, by = T.cy - 36, mx = (ax+bx)/2, my = (ay+by)/2 - 60;
-        const p = `M${ax},${ay} Q${mx},${my} ${bx},${by}`;
-        ar = `<path d="${p}" fill="none" stroke="#3A1008" stroke-width="22" stroke-linecap="round"/><path d="${p}" fill="none" stroke="${SEAT[s.attacker].c}" stroke-width="14" stroke-linecap="round"/><path d="${p}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 14" opacity=".8" class="march"/><image href="${IMG('sabii')}" x="${bx-40}" y="${by-36}" width="80" height="76"/>`;
+        const ax = from.cx, ay = from.cy - 30, bx = T.cx, by = T.cy - 36, mx = (ax+bx)/2, my = (ay+by)/2 - 60, p = `M${ax},${ay} Q${mx},${my} ${bx},${by}`;
+        ar = `<path d="${p}" fill="none" stroke="#3A1008" stroke-width="22" stroke-linecap="round"/><path d="${p}" fill="none" stroke="${colOf(b.attacker).c}" stroke-width="14" stroke-linecap="round"/><path d="${p}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 14" opacity=".8" class="march"/><image href="${IMG('sabii')}" x="${bx-40}" y="${by-36}" width="80" height="76"/>`;
       }
     }
     $('#dhl').innerHTML = hl; $('#darrow').innerHTML = ar;
+    (s.events || []).forEach(ev => { if (R.evs.has(ev.id)) return; const fresh = R.evs.size > 0 || s.status === 'playing'; R.evs.add(ev.id);
+      if (!fresh) return;
+      const el = document.querySelector(`.terr[data-id="${ev.rid}"]`);
+      burst(el, ev.type === 'capture' ? colOf(ev.by).c : ev.type === 'defend' ? '#9BF5C2' : '#FFD36B');
+    });
   }
 
-  /* ---------- plates, banner, log ---------- */
+  /* ---------- plates, banner ---------- */
   function plates(){
-    const s = R.st;
-    const cnt = [0,0,0]; s.owners.forEach(o => { if (o >= 0) cnt[o]++; });
-    $('#dplates').innerHTML = [0,1,2].map(i => {
-      const p = P(i), act = s.cur === i || ((s.phase === 'bat_q' || s.phase === 'bat_reveal') && (s.attacker === i || s.defender === i));
-      const tw = [0,1,2].map(k => `<img src="${IMG(k < s.towers[i] ? 'cetate-3' : 'turn-distrus')}" class="${k < s.towers[i] ? '' : 'dead'}">`).join('');
-      return `<div class="dplate ${act ? 'act' : ''} ${s.alive[i] ? '' : 'out'} ${i === s.me ? 'me' : ''}" style="--c:${SEAT[i].c}">
-        <div class="dpav"><img class="blz" src="${IMG(SEAT[i].blz)}"><img class="av" src="${AV(p.avatar)}"></div>
-        <div class="dpi"><div class="dpn">${esc(p.nick)}${i === s.me ? '<span class="you">TU</span>' : ''}${p.bot ? '<span class="tag">BOT</span>' : ''}</div>
-        <div class="dpc">${SEAT[i].clan}</div><div class="dps"><b>${fmt(s.scores[i])}</b> puncte · ${cnt[i]} ${cnt[i] === 1 ? 'ținut' : 'ținuturi'}</div></div>
+    const s = R.st, act = actor(s);
+    $('#dplates').innerHTML = s.players.map((p, i) => {
+      const capRid = s.capital?.[i], hp = capRid ? (s.castle?.[capRid] || 0) : 0, lands = ownedBy(s, i).length;
+      const on = act === i || (['battle-q','battle-result'].includes(s.phase) && (s.battle?.attacker === i || s.battle?.defender === i));
+      const tw = [0,1,2].map(k => `<img src="${IMG(k < hp ? 'cetate-3' : 'turn-distrus')}" class="${k < hp ? '' : 'dead'}">`).join('');
+      const out = s.status === 'playing' && s.battle && !lands;
+      return `<div class="dplate ${on ? 'act' : ''} ${out ? 'out' : ''}" style="--c:${colOf(i).c}">
+        <div class="dpav"><img class="blz" src="${IMG(colOf(i).blz)}"><img class="av" src="${AV(p.avatar)}"></div>
+        <div class="dpi"><div class="dpn">${esc(p.name)}${i === R.me ? '<span class="you">TU</span>' : ''}${p.bot ? '<span class="tag">BOT</span>' : ''}</div>
+        <div class="dpc">${colOf(i).clan}</div><div class="dps"><b>${fmt(s.scores?.[i] || 0)}</b> puncte · ${lands} ${lands === 1 ? 'ținut' : 'ținuturi'}</div></div>
         <div class="dtw">${tw}</div></div>`;
     }).join('');
-    const L = s.log || [];
-    const key = JSON.stringify(L[0] || '');
-    if (key !== R.lastLog) { R.lastLog = key; $('#dlog').innerHTML = L.slice(0,4).map((e,i) => `<div class="${i === 0 ? 'new' : ''}">${esc(e.m)}</div>`).join(''); }
-    $('#dround').textContent = s.status === 'playing' ? (s.round > 0 ? `Bătălia · runda ${s.round}/4` : 'Expansiune') : '';
+    $('#dlog').innerHTML = (s.log || []).slice(0, 3).map((m, i) => `<div class="${i === 0 ? 'new' : ''}">${esc(m)}</div>`).join('');
+    let rd = '';
+    if (s.status === 'playing') {
+      if (s.battle) { const per = s.players.length, total = Math.ceil((s.battle.order?.length || 0) / per);
+        rd = `Bătălia · runda ${Math.min(total, Math.floor((s.battle.turn || 0) / per) + 1)}/${total}`; }
+      else if (s.phase.startsWith('tie')) rd = 'Departajare';
+      else if (s.conq) rd = s.conq.round ? `Împărțirea · runda ${s.conq.round}` : 'Alegerea cetăților';
+      else rd = 'Expansiune';
+    }
+    $('#dround').textContent = (MODES[s.mode]?.name || '') + (rd ? ' · ' + rd : '');
   }
   function bannerText(){
-    const s = R.st, me = s.me;
+    const s = R.st, a = actor(s), me = a === R.me;
     switch (s.phase) {
-      case 'lobby': return 'Așteptăm jucătorii…';
-      case 'intro': return 'Fiecare clan primește o cetate. Pregătește-te!';
-      case 'exp_q': return 'Expansiune · răspunde corect și rapid!';
-      case 'exp_reveal': return 'Cei mai rapizi aleg ținuturi';
-      case 'exp_pick': return s.cur === me ? 'Alege un ținut liber de pe hartă!' : `${nick(s.cur)} alege un ținut`;
-      case 'bat_pick': return s.cur === me ? 'Alege un ținut de atacat!' : `${nick(s.cur)} alege pe cine atacă`;
-      case 'bat_q': return `Duel · ${nick(s.attacker)} contra ${nick(s.defender)}`;
-      case 'bat_reveal': return 'Rezultatul duelului';
-      case 'done': return 'Bătălia pentru Dacia s-a încheiat';
+      case 'ready': return 'Pregătește-te…';
+      case 'expand-q': return 'Răspunde corect și rapid! Primul alege 2 ținuturi, al doilea 1';
+      case 'expand-result': case 'tie-result': case 'conq-result': return 'Rezultat';
+      case 'expand-pick': return me ? 'Alege un ținut liber!' : `${name(a)} alege un ținut`;
+      case 'start-pick': return me ? 'Alege-ți cetatea (oriunde pe hartă)!' : `${name(a)} își alege cetatea`;
+      case 'conq-target': return me ? 'Alege ținutul pe care vrei să-l ocupi!' : `${name(a)} alege un ținut`;
+      case 'conq-q': return 'Răspunde corect ca să primești ținutul ales!';
+      case 'tie-banner': case 'tie-q': return 'Departajare: cel mai rapid răspuns corect ia un ținut';
+      case 'tie-pick': return me ? 'Ai câștigat departajarea — alege un ținut!' : `${name(a)} alege un ținut`;
+      case 'battle-select': return me ? 'Alege un ținut de atacat!' : `${name(a)} alege pe cine atacă`;
+      case 'battle-q': return `Duel · ${name(s.battle.attacker)} contra ${name(s.battle.defender)}`;
+      case 'battle-result': return 'Rezultatul duelului';
+      case 'finished': return 'Bătălia pentru Dacia s-a încheiat';
     }
-    return '';
+    return s.status === 'lobby' ? 'Așteptăm jucătorii…' : '';
   }
 
   /* ---------- modal ---------- */
   function modal(){
     const s = R.st, M = $('#dmodal');
-    const show = ['exp_q','exp_reveal','bat_q','bat_reveal','intro','lobby','done'].includes(s.phase) || s.status === 'lobby';
+    if (s.status === 'lobby') { M.classList.remove('hidden'); return lobby(M); }
+    const show = s.phase === 'ready' || QPH.includes(s.phase) || RPH.includes(s.phase) || s.status === 'finished';
     M.classList.toggle('hidden', !show);
-    if (!show) { M.innerHTML = ''; M.dataset.k = ''; return; }
-    const key = s.status + s.phase + s.qno;
-    if (s.status === 'lobby') return lobby(M, key);
-    if (M.dataset.k === key && !['exp_q','bat_q'].includes(s.phase)) return;
-    if (M.dataset.k === key) { // only refresh "answered" marks
-      M.querySelectorAll('[data-seat]').forEach(el => el.classList.toggle('done', (s.answered || []).includes(+el.dataset.seat)));
+    if (!show) { M.innerHTML = ''; R.mkey = ''; return; }
+    const key = s.status + s.phase + (s.timer?.seq || 0);
+    if (R.mkey === key) {
+      if (QPH.includes(s.phase)) M.querySelectorAll('[data-seat]').forEach(el => el.classList.toggle('done', !!s.answers?.[el.dataset.seat]));
       return;
     }
-    M.dataset.k = key;
-    if (s.phase === 'intro') { M.innerHTML = `<div class="dbox center"><img src="${IMG('logo')}" style="width:280px"><h2>Bătălia pentru Dacia începe!</h2><p>Fiecare clan are o cetate cu 3 turnuri. Răspunde corect și rapid ca să cucerești ținuturi.</p></div>`; return; }
-    if (s.phase === 'done') return finish(M);
-    const q = s.question, rev = s.reveal, duel = s.phase.startsWith('bat');
-    const canAnswer = !rev && q.my == null && (!duel || s.me === s.attacker || s.me === s.defender);
-    const head = duel
-      ? `<div class="dduelh"><div class="f" style="--c:${SEAT[s.attacker].c}"><img src="${AV(P(s.attacker).avatar)}"><div><b>${nick(s.attacker)}</b><span>ATACĂ</span></div></div>
-           <div class="dmid"><img src="${IMG('sabii')}"><div>DUEL PENTRU<br><b>${MAP.cells[s.target].n}</b></div></div>
-           <div class="f r" style="--c:${SEAT[s.defender].c}"><div><b>${nick(s.defender)}</b><span>APĂRĂ</span></div><img src="${AV(P(s.defender).avatar)}"></div></div>`
-      : `<div class="dexph">EXPANSIUNE · cine răspunde corect și mai repede alege primul un ținut</div>`;
-    let opts = q.options.map((o,i) => {
+    R.mkey = key;
+    if (s.status === 'finished') return finish(M);
+    const isBattle = s.battle?.target != null && s.battle?.defender != null && (s.phase.startsWith('battle') || s.phase === 'ready');
+    const head = isBattle
+      ? `<div class="dduelh"><div class="f" style="--c:${colOf(s.battle.attacker).c}"><img src="${AV(s.players[s.battle.attacker].avatar)}"><div><b>${name(s.battle.attacker)}</b><span>ATACĂ</span></div></div>
+           <div class="dmid"><img src="${IMG('sabii')}"><div>${s.castle?.[s.battle.target] ? 'ASALT ASUPRA CETĂȚII' : 'DUEL PENTRU'}<br><b>${CELL[s.battle.target].n}</b></div></div>
+           <div class="f r" style="--c:${colOf(s.battle.defender).c}"><div><b>${name(s.battle.defender)}</b><span>APĂRĂ</span></div><img src="${AV(s.players[s.battle.defender].avatar)}"></div></div>`
+      : `<div class="dexph">${s.conq && !s.battle && !s.phase.startsWith('tie') && s.phase !== 'ready' || (s.phase === 'ready' && s.conq && Object.values(s.conq.targets || {}).some(Boolean)) ? 'ÎMPĂRȚIREA DACIEI · răspunde corect ca să primești ținutul ales' : s.phase.startsWith('tie') || (s.phase === 'ready' && s.conq && !s.battle) ? 'DEPARTAJARE · cel mai rapid răspuns corect ia un ținut' : 'EXPANSIUNE · 🥇 primul corect alege 2 ținuturi · 🥈 al doilea 1'}</div>`;
+    if (s.phase === 'ready') {
+      M.innerHTML = `<div class="dbox">${head}<div class="dready"><div class="count zoom" id="dcount">3</div><p>Urmează întrebarea…</p></div></div>`;
+      return;
+    }
+    const q = s.q || {}, res = RPH.includes(s.phase) ? s.result : null;
+    const myAns = s.answers?.[R.me];
+    const can = QPH.includes(s.phase) && answerers(s).includes(R.me) && !myAns;
+    const opts = (q.options || []).map((o, i) => {
       let c = '';
-      if (rev) { if (i === rev.correct) c = 'right'; else if (i === q.my) c = 'wrong'; }
-      else if (i === q.my) c = 'sel';
-      const who = rev ? rev.answers.filter(a => a.choice === i).map(a => `<i style="background:${SEAT[a.seat].c}" title="${nick(a.seat)}"></i>`).join('') : '';
-      return `<button class="dopt ${c}" data-i="${i}" ${canAnswer ? '' : 'disabled'}><span class="l">${LET[i]}</span><span class="t">${esc(o)}</span><span class="who">${who}</span></button>`;
+      if (res) { if (i === res.correctAnswer) c = 'right'; else if (res.answers?.[R.me]?.c === i) c = 'wrong'; }
+      else if (myAns?.c === i) c = 'sel';
+      const who = res ? Object.entries(res.answers || {}).filter(([, a]) => a.c === i).map(([k]) => `<i style="background:${colOf(+k).c}" title="${name(+k)}"></i>`).join('') : '';
+      return `<button class="dopt ${c}" data-i="${i}" ${can ? '' : 'disabled'}><span class="l">${LET[i]}</span><span class="t">${esc(o)}</span><span class="who">${who}</span></button>`;
     }).join('');
     let foot = '';
-    if (!rev) {
-      const seats = duel ? [s.attacker, s.defender] : [0,1,2];
-      foot = `<div class="dfoot">${seats.map(i => `<span data-seat="${i}" class="${(s.answered||[]).includes(i) ? 'done' : ''}" style="--c:${SEAT[i].c}">${nick(i)}</span>`).join('')}</div>`;
-      if (duel && !canAnswer && q.my == null) foot += `<p class="dspec">Privești duelul. Nu ești implicat în această luptă.</p>`;
+    if (!res) {
+      foot = `<div class="dfoot">${answerers(s).map(i => `<span data-seat="${i}" class="${s.answers?.[i] ? 'done' : ''}" style="--c:${colOf(i).c}">${name(i)}</span>`).join('')}</div>`;
+      if (!answerers(s).includes(R.me)) foot += `<p class="dspec">${s.phase === 'battle-q' ? 'Privești duelul — nu ești implicat în această luptă.' : 'Nu ai ales un ținut în runda asta — privești.'}</p>`;
     } else {
-      const rows = [...rev.answers].sort((a,b) => (b.ok - a.ok) || (a.ms - b.ms)).map(a => `<div class="drow ${a.ok ? 'ok' : 'no'}" style="--c:${SEAT[a.seat].c}"><b>${nick(a.seat)}</b><span>${a.ok ? '✓' : '✗'} ${sec2(a.ms)}</span></div>`).join('');
-      let verdict = '';
-      if (duel) {
-        verdict = s.winner == null ? `Nimeni n-a răspuns corect — ținutul rămâne la ${nick(s.defender)}`
-          : `${nick(s.winner)} câștigă duelul${s.win_how === 'speed' ? ' — a fost mai rapid!' : '!'}`;
-      } else {
-        const q2 = s.queue && s.queue.length ? 'Aleg ținuturi, în ordine: ' + s.queue.map(nick).join(', ') : 'Nimeni n-a răspuns corect.';
-        verdict = q2;
-      }
-      foot = `<div class="drows">${rows || '<span class="mute">Nimeni n-a răspuns.</span>'}</div><div class="dverdict">${verdict}</div>`;
-      const me = rev.answers.find(a => a.seat === s.me);
-      if (me) { me.ok ? sfx.correct() : sfx.wrong(); }
-      if (duel && s.winner === s.me) setTimeout(() => confetti(60), 200);
+      const rows = Object.entries(res.answers || {}).map(([k, a]) => ({ k: +k, ok: a.c === res.correctAnswer, t: a.t }))
+        .sort((x, y) => (y.ok - x.ok) || (x.t - y.t))
+        .map(a => `<div class="drow ${a.ok ? 'ok' : 'no'}" style="--c:${colOf(a.k).c}"><b>${name(a.k)}</b><span>${a.ok ? '✓' : '✗'} ${sec2(a.t)}</span></div>`).join('');
+      const lines = res.lines ? res.lines.map(l => `<div>${esc(l)}</div>`).join('') : esc(res.text || '');
+      foot = `<div class="drows">${rows || '<span class="mute">Nimeni n-a răspuns.</span>'}</div><div class="dverdict">${lines}</div>`;
+      const me = res.answers?.[R.me];
+      if (me) (me.c === res.correctAnswer ? sfx.correct : sfx.wrong)();
+      if ((res.outcome === 'captured' || res.outcome === 'hit') && s.battle?.attacker === R.me) confetti(70);
     }
-    M.innerHTML = `<div class="dbox">${head}<div class="dq">${esc(q.text)}</div><div class="dopts">${opts}</div>${foot}<div class="dbar"><i id="dqbar"></i></div></div>`;
-    if (canAnswer) M.querySelectorAll('.dopt').forEach(b => b.onclick = () => answer(+b.dataset.i, b));
+    M.innerHTML = `<div class="dbox">${head}<div class="dq">${esc(q.text || '')}</div><div class="dopts">${opts}</div>${foot}<div class="dbar"><i id="dqbar"></i></div></div>`;
+    if (can) M.querySelectorAll('.dopt').forEach(b => b.onclick = () => answer(+b.dataset.i, b));
   }
 
-  function lobby(M, key){
-    const s = R.st;
-    const link = location.origin + '/dj/' + s.code;
-    const slots = [0,1,2].map(i => { const p = s.players.find(x => x.seat === i);
-      return `<div class="dslot" style="--c:${SEAT[i].c}"><img class="blz" src="${IMG(SEAT[i].blz)}">${p ? `<img class="av" src="${AV(p.avatar)}"><b>${esc(p.nick)}</b>` : `<span class="empty">?</span><b class="mute">liber</b>`}<small>${SEAT[i].clan}</small></div>`; }).join('');
-    const humans = s.players.length;
-    if (M.dataset.k !== key || M.dataset.n != humans) {
-      M.dataset.k = key; M.dataset.n = humans;
-      M.innerHTML = `<div class="dbox center">
-        <img src="${IMG('logo')}" style="width:260px">
-        ${s.kind === 'public'
-          ? `<h2>Căutăm adversari… <span id="dlc"></span></h2><p>Dacă nu se strâng 3 jucători, completăm cu boți.</p>`
-          : `<p class="mute" style="margin:0">Codul camerei</p><div class="code">${esc(s.code)}</div>
-             <div class="invite"><input class="field" readonly value="${esc(link)}"><button class="btn sm primary" id="dcopy">Copiază</button></div>`}
-        <div class="dslots">${slots}</div>
-        ${s.kind === 'private' ? (s.is_host ? `<button class="btn gold big" id="dgo">PORNEȘTE BĂTĂLIA</button><p class="mute" style="margin:0;font-size:13px">Locurile libere vor fi ocupate de boți.</p>` : '<p class="mute">Așteptăm ca gazda să pornească meciul…</p>') : ''}
-      </div>`;
-      $('#dcopy') && ($('#dcopy').onclick = () => navigator.clipboard.writeText(link).then(() => toast('Link copiat!')));
-      $('#dgo') && ($('#dgo').onclick = async () => { $('#dgo').disabled = true; const { error } = await sb.rpc('dac_start', args); if (error) { toast(errMsg(error)); $('#dgo').disabled = false; } else poll(); });
-    }
+  function lobby(M){
+    const s = R.st, link = location.origin + '/dj/' + s.code, host = R.me === 0;
+    const key = 'L' + s.players.map(p => p.name).join() + s.mode;
+    if (R.mkey === key) return; R.mkey = key;
+    const slots = [0,1,2].map(i => { const p = s.players[i];
+      return `<div class="dslot" style="--c:${COL[i].c}"><img class="blz" src="${IMG(COL[i].blz)}">${p ? `<img class="av" src="${AV(p.avatar)}"><b>${esc(p.name)}</b>` : `<span class="empty">?</span><b class="mute">liber</b>`}<small>${COL[i].clan}</small></div>`; }).join('');
+    const modeSel = s.kind === 'private' && host
+      ? `<div class="dmodes">${Object.entries(MODES).map(([k, m]) => `<button class="dmode ${s.mode === k ? 'on' : ''}" data-m="${k}"><b>${m.name}</b><span>${m.short}</span></button>`).join('')}</div>`
+      : `<div class="dmodes"><div class="dmode on"><b>${MODES[s.mode].name}</b><span>${MODES[s.mode].short}</span></div></div>`;
+    M.innerHTML = `<div class="dbox center">
+      <img src="${IMG('logo')}" style="width:240px">
+      ${s.kind === 'public'
+        ? `<h2>Căutăm adversari… <span id="dlc"></span></h2><p>Dacă nu se strâng 3 jucători, completăm cu boți.</p>`
+        : `<p class="mute" style="margin:0">Codul camerei</p><div class="code">${esc(s.code)}</div>
+           <div class="invite"><input class="field" readonly value="${esc(link)}"><button class="btn sm primary" id="dcopy">Copiază</button></div>`}
+      ${modeSel}
+      <div class="dslots">${slots}</div>
+      ${s.kind === 'private' ? (host ? `<button class="btn gold big" id="dgo">PORNEȘTE BĂTĂLIA</button><p class="mute" style="margin:0;font-size:13px">Locurile libere vor fi ocupate de boți.</p>` : '<p class="mute">Așteptăm ca gazda să pornească meciul…</p>') : ''}
+    </div>`;
+    $('#dcopy') && ($('#dcopy').onclick = () => navigator.clipboard.writeText(link).then(() => toast('Link copiat!')));
+    M.querySelectorAll('button.dmode').forEach(b => b.onclick = () => call('mode', { mode: b.dataset.m }));
+    $('#dgo') && ($('#dgo').onclick = async () => { $('#dgo').disabled = true; await call('start'); });
   }
 
   function finish(M){
-    const s = R.st;
-    const order = [0,1,2].sort((a,b) => s.scores[b] - s.scores[a]);
-    const pos = order.indexOf(s.me) + 1;
-    const pod = (seat, k) => `<div class="pod p${k}"><img src="${AV(P(seat).avatar)}" alt=""><span class="nm">${nick(seat)}</span><span class="sc">${fmt(s.scores[seat])}</span><div class="bar" style="background:linear-gradient(180deg,${SEAT[seat].c},${SEAT[seat].d})">${k}</div></div>`;
-    const reward = [1500, 800, 400][pos-1];
-    const guest = !P(s.me).registered;
+    const s = R.st, order = s.players.map((_, i) => i).sort((a, b) => s.scores[b] - s.scores[a]);
+    const pos = order.indexOf(R.me) + 1;
+    const pod = (i, k) => i === undefined ? '' : `<div class="pod p${k}"><img src="${AV(s.players[i].avatar)}" alt=""><span class="nm">${name(i)}</span><span class="sc">${fmt(s.scores[i])}</span><div class="bar" style="background:linear-gradient(180deg,${colOf(i).c},${colOf(i).d})">${k}</div></div>`;
+    const reg = s.players[R.me]?.reg;
     M.innerHTML = `<div class="dbox center">
       <img src="${IMG('laur')}" style="width:90px">
-      <h2>${pos === 1 ? 'Ai cucerit Dacia! 🏆' : `Locul ${pos} din 3`}</h2>
+      <h2>${pos === 1 ? 'Ai cucerit Dacia! 🏆' : `Locul ${pos} din ${s.players.length}`}</h2>
       <div class="podium">${pod(order[1],2)}${pod(order[0],1)}${pod(order[2],3)}</div>
-      <p>${guest ? 'Ca invitat, punctele nu se salvează. <a href="/profil" data-link style="color:var(--gold2);font-weight:700">Fă-ți cont</a>.' : `+${fmt(reward)} puncte adăugate în contul tău ✅`}</p>
+      <p>${reg ? `+${fmt([1500, 800, 400][pos-1] || 400)} puncte adăugate în contul tău ✅` : 'Ca invitat, punctele nu se salvează. <a href="/profil" data-link style="color:var(--gold2);font-weight:700">Fă-ți cont</a>.'}</p>
       <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center"><button class="btn gold" id="dagain">Încă o bătălie</button><a class="btn" href="/" data-link>Acasă</a></div></div>`;
     if (pos === 1) { sfx.win(); confetti(200); } else sfx.end();
-    $('#dagain').onclick = () => enterDac('dac_quick', { p_nick: profile()?.nickname ? null : (store.get('mr_nick','') || P(s.me).nick) });
+    $('#dagain').onclick = () => enterDac('quick', { mode: s.mode, nick: profile()?.nickname ? null : (store.get('mr_nick','') || s.players[R.me]?.name) });
+  }
+
+  function flash(){
+    const s = R.st, b = s.banner;
+    if (!b || b.seq === R.bseq) return;
+    const first = R.bseq === 0; R.bseq = b.seq;
+    if (first && s.status !== 'playing') return;
+    const F = $('#dflash');
+    F.innerHTML = `<div><h2>${esc(b.title)}</h2><p>${esc(b.sub || '')}</p></div>`;
+    F.classList.remove('hidden'); sfx.go();
+    clearTimeout(F._t); F._t = setTimeout(() => F.classList.add('hidden'), 2400);
   }
 
   /* ---------- actions ---------- */
   async function answer(i, btn){
-    const M = $('#dmodal'); M.querySelectorAll('.dopt').forEach(b => b.disabled = true); btn.classList.add('sel'); sfx.lock();
-    const { data, error } = await sb.rpc('dac_answer', { ...args, p_choice: i });
-    if (error || !data?.ok) toast(error ? errMsg(error) : 'Prea târziu!');
-    else toast('Răspuns trimis în ' + sec2(data.ms));
-    poll();
+    $('#dmodal').querySelectorAll('.dopt').forEach(b => b.disabled = true); btn.classList.add('sel'); sfx.lock();
+    await call('move', { move: { type: 'answer', qid: R.st.q.id, c: i } });
   }
-  async function pick(id){
-    const s = R.st; if (!s || s.cur !== s.me || !(s.valid || []).includes(id)) return;
+  async function clickTerr(rid){
+    const s = R.st; if (!s || actor(s) !== R.me || !validFor(s, R.me).includes(rid)) return;
+    const type = s.phase === 'battle-select' ? 'attack' : s.phase === 'conq-target' ? 'target' : 'pick';
     sfx.lock();
-    const { data, error } = await sb.rpc('dac_pick', { ...args, p_terr: id });
-    if (error || !data?.ok) toast(error ? errMsg(error) : 'Nu poți alege acest ținut.');
-    else burst(document.querySelector(`.terr[data-id="${id}"]`), SEAT[s.me].c);
-    poll();
+    await call('move', { move: { type, region: rid } });
   }
 
   function render(){
-    const s = R.st;
-    if (s.status !== 'lobby') paintMap(); else if (!R.mapBuilt) buildMap(), paintMap();
-    plates(); modal();
+    paintMap(); plates(); modal(); flash();
     $('#dbt').textContent = bannerText();
-    const k = s.phase + s.qno + s.cur;
-    if (k !== R.key) { R.key = k; if ((s.phase === 'exp_pick' || s.phase === 'bat_pick') && s.cur === s.me) sfx.go(); }
+    const s = R.st, k = s.phase + (s.timer?.seq || 0);
+    if (k !== R.akey) { R.akey = k; if (actor(s) === R.me && s.status === 'playing') sfx.go(); }
   }
   function tick(){
     const s = R.st; if (!s) return;
-    let left = null;
-    if (s.status === 'lobby' && s.kind === 'public' && s.start_at) left = s.start_at - now();
-    else if (s.status === 'playing') left = s.phase_at + s.dur - now();
+    let left = null, total = 1;
+    if (s.status === 'lobby' && s.kind === 'public' && s.start_at) left = (s.start_at - now()) / 1000;
+    else if (s.status === 'playing' && s.deadline) { left = (s.deadline - now()) / 1000; total = (s.timer?.ms || 1) / 1000; }
     const v = left == null ? '' : Math.max(0, Math.ceil(left));
     $('#dsec').textContent = v; $('#dlc') && ($('#dlc').textContent = v);
-    const bar = $('#dqbar'); if (bar && left != null) bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / s.dur))})`;
-    if (v !== R.lastSec) { if (s.phase.endsWith('_q') && v <= 3 && v > 0) sfx.tickLow(); R.lastSec = v; }
+    const c = $('#dcount'); if (c && v !== '' && c.textContent != Math.max(1, v)) { c.textContent = Math.max(1, v); c.classList.remove('zoom'); void c.offsetWidth; c.classList.add('zoom'); sfx.beep(); }
+    const bar = $('#dqbar'); if (bar && left != null) bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / total))})`;
+    if (v !== R.lastSec) { if (QPH.includes(s.phase) && v <= 3 && v > 0 && answerers(s).includes(R.me) && !s.answers?.[R.me]) sfx.tickLow(); R.lastSec = v; }
   }
 
   return () => { R.alive = false; clearInterval(iv); cancelAnimationFrame(raf); document.body.classList.remove('dacia'); };

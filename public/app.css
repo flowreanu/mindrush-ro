@@ -390,3 +390,17 @@ body.dacia #fx{display:none}
 .dslot .av{width:64px;height:64px;border-radius:50%;object-fit:cover;border:3px solid var(--c)}
 .dslot .empty{width:64px;height:64px;border-radius:50%;border:2px dashed rgba(255,235,192,.4);display:grid;place-items:center;font-size:24px}
 .dslot small{opacity:.7;font-size:11px}
+.dmodes{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;max-width:640px}
+.dmodes.home{max-width:760px;margin-top:4px}
+.dmode{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:14px;background:rgba(0,0,0,.35);border:2px solid rgba(201,164,92,.35);text-align:left;color:#FFEBC0}
+.dmode b{font-family:var(--display);font-size:16px;color:#FFD36B}.dmode span{font-size:13px;opacity:.85;line-height:1.4}
+button.dmode{cursor:pointer}.dmode.on{border-color:#FFD36B;box-shadow:0 0 20px rgba(255,211,107,.35)}
+.dmb{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+@media (max-width:620px){.dmodes{grid-template-columns:1fr}}
+.dready{display:flex;flex-direction:column;align-items:center;padding:30px 20px 34px;gap:6px}
+.dac-flash{position:fixed;inset:0;z-index:70;display:grid;place-items:center;pointer-events:none}
+.dac-flash.hidden{display:none}
+.dac-flash>div{padding:26px 46px;border-radius:22px;text-align:center;background:linear-gradient(#6A4824,#3A2410);border:3px solid #FFD36B;box-shadow:0 20px 70px rgba(0,0,0,.7),0 0 60px rgba(255,190,60,.35);animation:enter .45s cubic-bezier(.2,1.4,.3,1)}
+.dac-flash h2{font-size:clamp(28px,5vw,46px);color:#FFD36B;text-shadow:0 4px 0 #3A1E00}
+.dac-flash p{margin:6px 0 0;color:#FFEBC0;font-weight:700}
+.dverdict div{margin:2px 0}
