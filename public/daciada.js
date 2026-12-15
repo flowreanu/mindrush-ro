@@ -17,7 +17,7 @@ const sec2 = ms => (Math.max(0, ms)/1000).toFixed(2).replace('.', ',') + ' s';
 const CELL = Object.fromEntries(MAP.cells.map(c => [String(c.id), c]));
 const ADJ = Object.fromEntries(MAP.cells.map(c => [String(c.id), c.nb.map(String)]));
 const RIDS = Object.keys(CELL);
-const QPH = ['expand-q','battle-q','conq-q','tie-q'];
+const QPH = ['expand-q','battle-q','conq-q','tie-q','duel-q'];
 const RPH = ['expand-result','battle-result','conq-result','tie-result'];
 
 export async function dacCall(sb, body){
@@ -57,7 +57,7 @@ function actor(s){
 }
 function answerers(s){
   if (s.phase === 'expand-q' || s.phase === 'tie-q') return s.players.map((_, i) => i);
-  if (s.phase === 'battle-q') return [s.battle.attacker, s.battle.defender];
+  if (s.phase === 'battle-q' || s.phase === 'duel-q') return [s.battle.attacker, s.battle.defender];
   if (s.phase === 'conq-q') return s.players.map((_, i) => i).filter(i => s.conq.targets[i]);
   return [];
 }
@@ -195,13 +195,14 @@ export function mountDaciada(ctx, gameId){
     const s = R.st, a = actor(s), me = a === R.me;
     switch (s.phase) {
       case 'ready': return 'Pregătește-te…';
-      case 'expand-q': return 'Răspunde corect și rapid! Primul alege 2 ținuturi, al doilea 1';
+      case 'expand-q': return 'Scrie numărul! Cel mai aproape alege 2 ținuturi, al doilea 1';
+      case 'duel-q': return `Departajare · ${name(s.battle.attacker)} contra ${name(s.battle.defender)} — cel mai apropiat număr`;
       case 'expand-result': case 'tie-result': case 'conq-result': return 'Rezultat';
       case 'expand-pick': return me ? 'Alege un ținut liber!' : `${name(a)} alege un ținut`;
       case 'start-pick': return me ? 'Alege-ți cetatea (oriunde pe hartă)!' : `${name(a)} își alege cetatea`;
       case 'conq-target': return me ? 'Alege ținutul pe care vrei să-l ocupi!' : `${name(a)} alege un ținut`;
       case 'conq-q': return 'Răspunde corect ca să primești ținutul ales!';
-      case 'tie-banner': case 'tie-q': return 'Departajare: cel mai rapid răspuns corect ia un ținut';
+      case 'tie-banner': case 'tie-q': return 'Departajare: cel mai apropiat număr ia un ținut';
       case 'tie-pick': return me ? 'Ai câștigat departajarea — alege un ținut!' : `${name(a)} alege un ținut`;
       case 'battle-select': return me ? 'Alege un ținut de atacat!' : `${name(a)} alege pe cine atacă`;
       case 'battle-q': return `Duel · ${name(s.battle.attacker)} contra ${name(s.battle.defender)}`;
@@ -225,42 +226,64 @@ export function mountDaciada(ctx, gameId){
     }
     R.mkey = key;
     if (s.status === 'finished') return finish(M);
-    const isBattle = s.battle?.target != null && s.battle?.defender != null && (s.phase.startsWith('battle') || s.phase === 'ready');
+    const isBattle = s.battle?.target != null && s.battle?.defender != null && (s.phase.startsWith('battle') || s.phase === 'duel-q' || s.phase === 'ready');
     const head = isBattle
       ? `<div class="dduelh"><div class="f" style="--c:${colOf(s.battle.attacker).c}"><img src="${AV(s.players[s.battle.attacker].avatar)}"><div><b>${name(s.battle.attacker)}</b><span>ATACĂ</span></div></div>
            <div class="dmid"><img src="${IMG('sabii')}"><div>${s.castle?.[s.battle.target] ? 'ASALT ASUPRA CETĂȚII' : 'DUEL PENTRU'}<br><b>${CELL[s.battle.target].n}</b></div></div>
            <div class="f r" style="--c:${colOf(s.battle.defender).c}"><div><b>${name(s.battle.defender)}</b><span>APĂRĂ</span></div><img src="${AV(s.players[s.battle.defender].avatar)}"></div></div>`
-      : `<div class="dexph">${s.conq && !s.battle && !s.phase.startsWith('tie') && s.phase !== 'ready' || (s.phase === 'ready' && s.conq && Object.values(s.conq.targets || {}).some(Boolean)) ? 'ÎMPĂRȚIREA DACIEI · răspunde corect ca să primești ținutul ales' : s.phase.startsWith('tie') || (s.phase === 'ready' && s.conq && !s.battle) ? 'DEPARTAJARE · cel mai rapid răspuns corect ia un ținut' : 'EXPANSIUNE · 🥇 primul corect alege 2 ținuturi · 🥈 al doilea 1'}</div>`;
+      : `<div class="dexph">${s.conq && !s.battle && !s.phase.startsWith('tie') && s.phase !== 'ready' || (s.phase === 'ready' && s.conq && Object.values(s.conq.targets || {}).some(Boolean)) ? 'ÎMPĂRȚIREA DACIEI · răspunde corect ca să primești ținutul ales' : s.phase.startsWith('tie') || (s.phase === 'ready' && s.conq && !s.battle) ? 'DEPARTAJARE · cel mai apropiat număr ia un ținut' : 'EXPANSIUNE · scrie numărul · 🥇 cel mai aproape alege 2 ținuturi · 🥈 al doilea 1'}</div>`;
     if (s.phase === 'ready') {
       M.innerHTML = `<div class="dbox">${head}<div class="dready"><div class="count zoom" id="dcount">3</div><p>Urmează întrebarea…</p></div></div>`;
       return;
     }
-    const q = s.q || {}, res = RPH.includes(s.phase) ? s.result : null;
+    const q = s.q || {}, res = RPH.includes(s.phase) ? s.result : null, num = q.kind === 'num';
     const myAns = s.answers?.[R.me];
     const can = QPH.includes(s.phase) && answerers(s).includes(R.me) && !myAns;
-    const opts = (q.options || []).map((o, i) => {
-      let c = '';
-      if (res) { if (i === res.correctAnswer) c = 'right'; else if (res.answers?.[R.me]?.c === i) c = 'wrong'; }
-      else if (myAns?.c === i) c = 'sel';
-      const who = res ? Object.entries(res.answers || {}).filter(([, a]) => a.c === i).map(([k]) => `<i style="background:${colOf(+k).c}" title="${name(+k)}"></i>`).join('') : '';
-      return `<button class="dopt ${c}" data-i="${i}" ${can ? '' : 'disabled'}><span class="l">${LET[i]}</span><span class="t">${esc(o)}</span><span class="who">${who}</span></button>`;
-    }).join('');
+    let body;
+    if (num) {
+      if (res) body = `<div class="dnumans">Răspuns corect: <b>${esc(String(q.answer))}</b></div>`;
+      else body = `<div class="dnum"><input class="field" id="dnin" type="text" inputmode="numeric" maxlength="10" placeholder="${myAns ? esc(String(myAns.v)) : 'Scrie un număr'}" ${can ? '' : 'disabled'} autocomplete="off"><button class="btn gold" id="dnok" ${can ? '' : 'disabled'}>${myAns ? 'Trimis ✓' : 'Trimite'}</button></div>`;
+    } else {
+      body = `<div class="dopts">${(q.options || []).map((o, i) => {
+        let c = '';
+        if (res) { if (i === res.correctAnswer) c = 'right'; else if (res.answers?.[R.me]?.c === i) c = 'wrong'; }
+        else if (myAns?.c === i) c = 'sel';
+        const who = res ? Object.entries(res.answers || {}).filter(([, a]) => a.c === i).map(([k]) => `<i style="background:${colOf(+k).c}" title="${name(+k)}"></i>`).join('') : '';
+        return `<button class="dopt ${c}" data-i="${i}" ${can ? '' : 'disabled'}><span class="l">${LET[i]}</span><span class="t">${esc(o)}</span><span class="who">${who}</span></button>`;
+      }).join('')}</div>`;
+    }
     let foot = '';
     if (!res) {
       foot = `<div class="dfoot">${answerers(s).map(i => `<span data-seat="${i}" class="${s.answers?.[i] ? 'done' : ''}" style="--c:${colOf(i).c}">${name(i)}</span>`).join('')}</div>`;
-      if (!answerers(s).includes(R.me)) foot += `<p class="dspec">${s.phase === 'battle-q' ? 'Privești duelul — nu ești implicat în această luptă.' : 'Nu ai ales un ținut în runda asta — privești.'}</p>`;
+      if (!answerers(s).includes(R.me)) foot += `<p class="dspec">${s.phase === 'battle-q' || s.phase === 'duel-q' ? 'Privești duelul — nu ești implicat în această luptă.' : 'Nu ai ales un ținut în runda asta — privești.'}</p>`;
     } else {
-      const rows = Object.entries(res.answers || {}).map(([k, a]) => ({ k: +k, ok: a.c === res.correctAnswer, t: a.t }))
-        .sort((x, y) => (y.ok - x.ok) || (x.t - y.t))
-        .map(a => `<div class="drow ${a.ok ? 'ok' : 'no'}" style="--c:${colOf(a.k).c}"><b>${name(a.k)}</b><span>${a.ok ? '✓' : '✗'} ${sec2(a.t)}</span></div>`).join('');
+      let rows;
+      if (num) {
+        const ent = Object.entries(res.answers || {}).filter(([, a]) => Number.isFinite(a.v));
+        const rk = res.ranking || [];
+        rows = ent.sort(([x], [y]) => rk.indexOf(+x) - rk.indexOf(+y)).map(([k, a], n) => {
+          const d = Math.abs(a.v - q.answer);
+          return `<div class="drow ${n === 0 ? 'ok' : ''}" style="--c:${colOf(+k).c}"><b>${n === 0 ? '🥇 ' : n === 1 ? '🥈 ' : ''}${name(+k)}</b><span>${esc(String(a.v))} · ${d === 0 ? 'exact!' : '±' + d} · ${sec2(a.t)}</span></div>`;
+        }).join('');
+      } else {
+        rows = Object.entries(res.answers || {}).map(([k, a]) => ({ k: +k, ok: a.c === res.correctAnswer }))
+          .sort((x, y) => y.ok - x.ok)
+          .map(a => `<div class="drow ${a.ok ? 'ok' : 'no'}" style="--c:${colOf(a.k).c}"><b>${name(a.k)}</b><span>${a.ok ? '✓ corect' : '✗ greșit'}</span></div>`).join('');
+      }
       const lines = res.lines ? res.lines.map(l => `<div>${esc(l)}</div>`).join('') : esc(res.text || '');
       foot = `<div class="drows">${rows || '<span class="mute">Nimeni n-a răspuns.</span>'}</div><div class="dverdict">${lines}</div>`;
       const me = res.answers?.[R.me];
-      if (me) (me.c === res.correctAnswer ? sfx.correct : sfx.wrong)();
+      if (me) (num ? (res.ranking?.[0] === R.me ? sfx.correct : sfx.wrong) : (me.c === res.correctAnswer ? sfx.correct : sfx.wrong))();
       if ((res.outcome === 'captured' || res.outcome === 'hit') && s.battle?.attacker === R.me) confetti(70);
     }
-    M.innerHTML = `<div class="dbox">${head}<div class="dq">${esc(q.text || '')}</div><div class="dopts">${opts}</div>${foot}<div class="dbar"><i id="dqbar"></i></div></div>`;
-    if (can) M.querySelectorAll('.dopt').forEach(b => b.onclick = () => answer(+b.dataset.i, b));
+    M.innerHTML = `<div class="dbox">${head}<div class="dq">${num ? '<span class="dnumtag">🔢 Întrebare cu număr</span>' : ''}${esc(q.text || '')}</div>${body}${foot}<div class="dbar"><i id="dqbar"></i></div></div>`;
+    if (can && !num) M.querySelectorAll('.dopt').forEach(b => b.onclick = () => answer(+b.dataset.i, b));
+    if (can && num) {
+      const inp = $('#dnin'), go = () => { const v = inp.value.replace(/[^0-9-]/g, ''); if (!v || v === '-') return inp.focus(); sendNum(+v); };
+      inp.oninput = () => { inp.value = inp.value.replace(/[^0-9-]/g, ''); };
+      inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+      $('#dnok').onclick = go; setTimeout(() => inp.focus(), 50);
+    }
   }
 
   function lobby(M){
@@ -317,6 +340,10 @@ export function mountDaciada(ctx, gameId){
   async function answer(i, btn){
     $('#dmodal').querySelectorAll('.dopt').forEach(b => b.disabled = true); btn.classList.add('sel'); sfx.lock();
     await call('move', { move: { type: 'answer', qid: R.st.q.id, c: i } });
+  }
+  async function sendNum(v){
+    $('#dnin').disabled = true; $('#dnok').disabled = true; $('#dnok').textContent = 'Trimis ✓'; sfx.lock();
+    await call('move', { move: { type: 'answer', qid: R.st.q.id, v } });
   }
   async function clickTerr(rid){
     const s = R.st; if (!s || actor(s) !== R.me || !validFor(s, R.me).includes(rid)) return;

@@ -19,10 +19,22 @@
 // Puncte: 200 = ținut ocupat la împărțire, 300 = ținut câștigat la departajare, 400 = ținut cucerit în război.
 import { ADJ, BASE_VALUE, COLORS, REGION_IDS, REGIONS } from './map.js';
 // întrebările vin dintr-un rezervor pregătit de server (s.qpool); nu se trimit la jucători
-function gameQuestion(s) {
+// kind 'mc' = variante (timpul NU contează) · 'num' = scrii un număr (cel mai aproape, apoi cel mai rapid)
+function gameQuestion(s, kind = 'mc') {
+  if (kind === 'num') {
+    const q = (s.npool || []).shift();
+    return q ? { ...q, kind: 'num' } : { id: 'n-none-' + Math.random().toString(36).slice(2, 6), kind: 'num', text: 'În ce an a avut loc Marea Unire?', answer: 1918 };
+  }
   const q = (s.qpool || []).shift();
-  if (!q) return { id: 'none', text: 'Care este capitala României?', options: ['București','Cluj-Napoca','Iași','Timișoara'], answer: 0, cat: 0 };
-  return q;
+  if (!q) return { id: 'none', kind: 'mc', text: 'Care este capitala României?', options: ['București','Cluj-Napoca','Iași','Timișoara'], answer: 0, cat: 0 };
+  return { ...q, kind: 'mc' };
+}
+// clasament la întrebarea cu număr: diferența cea mai mică, la egalitate cel mai rapid
+function numRanking(s) {
+  return Object.entries(s.answers)
+    .filter(([, a]) => Number.isFinite(a.v))
+    .sort((x, y) => Math.abs(x[1].v - s.q.answer) - Math.abs(y[1].v - s.q.answer) || x[1].t - y[1].t)
+    .map(([i]) => +i);
 }
 
 export const MODES = {
@@ -31,6 +43,7 @@ export const MODES = {
 };
 export const Q_MS = 15000;
 export const CONQ_Q_MS = 20000;
+export const NUM_MS = 20000;
 export const PICK_MS = 12000;
 export const TARGET_MS = 15000;
 export const ATTACK_MS = 15000;
@@ -141,7 +154,7 @@ export function validConquestTargets(s, i) {
 
 export function answerers(s) {
   if (s.phase === 'expand-q' || s.phase === 'tie-q') return s.players.map((_, i) => i);
-  if (s.phase === 'battle-q') return [s.battle.attacker, s.battle.defender];
+  if (s.phase === 'battle-q' || s.phase === 'duel-q') return [s.battle.attacker, s.battle.defender];
   if (s.phase === 'conq-q') return s.players.map((_, i) => i).filter((i) => s.conq.targets[i]);
   return [];
 }
@@ -154,13 +167,13 @@ export function actors(s) {
   return [];
 }
 
-function newQuestion(s, phase, ms, now) {
+function newQuestion(s, phase, ms, now, kind = 'mc') {
   // întâi o pauză cu numărătoare (3-2-1), apoi apare întrebarea
   s.phase = 'ready';
   s.q = null;
   s.answers = {};
   s.result = null;
-  s.pending = { phase, ms, q: gameQuestion(s) };
+  s.pending = { phase, ms, q: gameQuestion(s, kind) };
   setTimer(s, READY_MS, now);
 }
 function revealQuestion(s, now) {
@@ -190,10 +203,10 @@ function startGame(s, now) {
     const cap = BLITZ_CAPITALS[i];
     makeCapital(s, i, cap);
   });
-  banner(s, 'Asaltul Dacic', 'Cel mai rapid răspuns corect câștigă!');
+  banner(s, 'Asaltul Dacic', 'Scrie numărul cel mai apropiat — primul alege 2 ținuturi');
   log(s, 'Asaltul Dacic! Fiecare are o cetate cu 3 turnuri.');
   computeScores(s);
-  newQuestion(s, 'expand-q', Q_MS, now);
+  newQuestion(s, 'expand-q', NUM_MS, now, 'num');
 }
 function makeCapital(s, i, rid) {
   s.owner[rid] = i;
@@ -204,21 +217,19 @@ function makeCapital(s, i, rid) {
 
 // ------------------------------------------------------------------ BLITZKRIEG
 function resolveExpand(s, now) {
-  const correct = Object.entries(s.answers)
-    .filter(([, a]) => a.c === s.q.answer)
-    .sort((a, b) => a[1].t - b[1].t)
-    .map(([i]) => +i);
+  const correct = numRanking(s);
   const picks = [];
   if (correct[0] !== undefined) picks.push(correct[0], correct[0]);
   if (correct[1] !== undefined) picks.push(correct[1]);
   s.picks = picks.slice(0, freeRegions(s).length);
   s.result = {
+    kind: 'num',
     correctAnswer: s.q.answer,
     answers: s.answers,
     ranking: correct,
     text: correct.length
       ? `🥇 ${name(s, correct[0])}: 2 ținuturi` + (correct[1] !== undefined ? ` · 🥈 ${name(s, correct[1])}: 1 ținut` : '')
-      : 'Nimeni nu a răspuns corect. Următoarea întrebare!',
+      : 'Nimeni nu a răspuns. Următoarea întrebare!',
   };
   s.phase = 'expand-result';
   setTimer(s, RESULT_MS, now);
@@ -233,7 +244,7 @@ function doExpandPick(s, i, rid, now) {
   computeScores(s);
   if (!freeRegions(s).length) return startBattle(s, now);
   if (s.picks.length) setTimer(s, PICK_MS, now);
-  else newQuestion(s, 'expand-q', Q_MS, now);
+  else newQuestion(s, 'expand-q', NUM_MS, now, 'num');
 }
 
 function startBattle(s, now, rounds = BATTLE_ROUNDS) {
@@ -277,67 +288,70 @@ function doAttack(s, rid, now) {
   newQuestion(s, 'battle-q', Q_MS, now);
 }
 
-function resolveBattle(s, now) {
+function attackerWins(s, note = '') {
   const b = s.battle;
-  const A = s.answers[b.attacker];
-  const D = s.answers[b.defender];
-  const aOk = A && A.c === s.q.answer;
-  const dOk = D && D.c === s.q.answer;
-  let text;
-  let outcome;
-  b.next = 'turn';
-  if (aOk && (!dOk || A.t < D.t)) {
-    const fast = dOk ? ' (a fost mai rapid)' : '';
-    if (isCapital(s, b.target)) {
-      s.castle[b.target] -= 1;
-      if (s.castle[b.target] > 0) {
-        outcome = 'hit';
-        event(s, 'crush', b.target, b.attacker);
-        text = `💥 ${name(s, b.attacker)} a zdrobit un turn! Mai rămân ${s.castle[b.target]}. Asaltul continuă!` + fast;
-        b.next = 'assault';
-      } else {
-        delete s.castle[b.target];
-        const def = b.defender;
-        const taken = ownedBy(s, def);
-        taken.forEach((r) => {
-          s.owner[r] = b.attacker;
-          s.value[r] = VALUE_WAR;
-          event(s, 'capture', r, b.attacker);
-        });
-        event(s, 'crush', b.target, b.attacker);
-        delete s.capital[def];
-        outcome = 'captured';
-        const rivals = s.players.filter((_, k) => k !== b.attacker && landCount(s, k) > 0).length;
-        if (rivals === 0) {
-          text = `🏰 Cetatea a căzut! ${name(s, b.attacker)} ia toate cele ${taken.length} ținuturi ale lui ${name(s, def)} și cucerește toată Dacia!`;
-          b.next = 'end';
-        } else {
-          text = `🏰 Cetatea a căzut! ${name(s, b.attacker)} ia toate cele ${taken.length} ținuturi ale lui ${name(s, def)}. Atacul s-a încheiat.`;
-        }
-      }
-    } else {
-      s.owner[b.target] = b.attacker;
-      s.value[b.target] = VALUE_WAR;
-      event(s, 'capture', b.target, b.attacker);
-      outcome = 'captured';
-      text = `${name(s, b.attacker)} a cucerit ${REGIONS[b.target].name}!` + fast;
+  if (isCapital(s, b.target)) {
+    s.castle[b.target] -= 1;
+    if (s.castle[b.target] > 0) {
+      event(s, 'crush', b.target, b.attacker);
+      b.next = 'assault';
+      return { outcome: 'hit', text: `💥 ${name(s, b.attacker)} a zdrobit un turn! Mai rămân ${s.castle[b.target]}. Asaltul continuă!` + note };
     }
-  } else if (dOk) {
-    // atac respins cu răspuns corect: apărătorul primește +100 la punctajul TOTAL (ținutul își păstrează valoarea)
-    s.bonus = s.bonus || [0, 0, 0];
-    s.bonus[b.defender] = (s.bonus[b.defender] || 0) + DEFEND_BONUS;
-    event(s, 'defend', b.target, b.defender);
-    outcome = 'defended';
-    text = `🛡️ ${name(s, b.defender)} a respins atacul asupra ${REGIONS[b.target].short} și primește +${DEFEND_BONUS} puncte.`;
-  } else {
-    outcome = 'none';
-    text = `Amândoi au greșit — ${REGIONS[b.target].short} rămâne la ${name(s, b.defender)}, fără puncte.`;
+    delete s.castle[b.target];
+    const def = b.defender;
+    const taken = ownedBy(s, def);
+    taken.forEach((r) => { s.owner[r] = b.attacker; s.value[r] = VALUE_WAR; event(s, 'capture', r, b.attacker); });
+    event(s, 'crush', b.target, b.attacker);
+    delete s.capital[def];
+    const rivals = s.players.filter((_, k) => k !== b.attacker && landCount(s, k) > 0).length;
+    if (rivals === 0) {
+      b.next = 'end';
+      return { outcome: 'captured', text: `🏰 Cetatea a căzut! ${name(s, b.attacker)} ia toate cele ${taken.length} ținuturi ale lui ${name(s, def)} și cucerește toată Dacia!` };
+    }
+    return { outcome: 'captured', text: `🏰 Cetatea a căzut! ${name(s, b.attacker)} ia toate cele ${taken.length} ținuturi ale lui ${name(s, def)}. Atacul s-a încheiat.` };
   }
-  log(s, text);
-  s.result = { outcome, correctAnswer: s.q.answer, answers: s.answers, text };
+  s.owner[b.target] = b.attacker;
+  s.value[b.target] = VALUE_WAR;
+  event(s, 'capture', b.target, b.attacker);
+  return { outcome: 'captured', text: `${name(s, b.attacker)} a cucerit ${REGIONS[b.target].name}!` + note };
+}
+function defenderWins(s, note = '') {
+  const b = s.battle;
+  s.bonus = s.bonus || [0, 0, 0];
+  s.bonus[b.defender] = (s.bonus[b.defender] || 0) + DEFEND_BONUS;
+  event(s, 'defend', b.target, b.defender);
+  return { outcome: 'defended', text: `🛡️ ${name(s, b.defender)} a respins atacul asupra ${REGIONS[b.target].short} și primește +${DEFEND_BONUS} puncte.` + note };
+}
+function battleResult(s, r, now) {
+  log(s, r.text);
+  s.result = { outcome: r.outcome, kind: s.q.kind, correctAnswer: s.q.answer, answers: s.answers, ranking: r.ranking, text: r.text };
   computeScores(s);
   s.phase = 'battle-result';
   setTimer(s, RESULT_MS, now);
+}
+// variante: timpul NU contează. Amândoi corect → întrebare cu număr.
+function resolveBattle(s, now) {
+  const b = s.battle;
+  const aOk = s.answers[b.attacker]?.c === s.q.answer;
+  const dOk = s.answers[b.defender]?.c === s.q.answer;
+  b.next = 'turn';
+  let r;
+  if (aOk && dOk) {
+    b.next = 'duel';
+    r = { outcome: 'tie', text: 'Amândoi au răspuns corect! Urmează întrebarea de departajare — scrie numărul.' };
+  } else if (aOk) r = attackerWins(s);
+  else if (dOk) r = defenderWins(s);
+  else r = { outcome: 'none', text: `Amândoi au greșit — ${REGIONS[b.target].short} rămâne la ${name(s, b.defender)}, fără puncte.` };
+  battleResult(s, r, now);
+}
+// întrebarea cu număr din duel: cel mai aproape câștigă, la egalitate cel mai rapid
+function resolveDuel(s, now) {
+  const b = s.battle;
+  b.next = 'turn';
+  const rank = numRanking(s);
+  const r = rank[0] === b.attacker ? attackerWins(s, ' (mai aproape)') : defenderWins(s, rank.length ? ' (mai aproape)' : '');
+  r.ranking = rank;
+  battleResult(s, r, now);
 }
 
 function afterBattleResult(s, now) {
@@ -347,6 +361,11 @@ function afterBattleResult(s, now) {
     b.assault += 1;
     banner(s, 'Asalt!', `${name(s, b.attacker)} continuă asaltul asupra cetății`);
     newQuestion(s, 'battle-q', Q_MS, now);
+    return;
+  }
+  if (b.next === 'duel') {
+    banner(s, 'Departajare!', 'Cel mai apropiat număr câștigă duelul');
+    newQuestion(s, 'duel-q', NUM_MS, now, 'num');
     return;
   }
   if (b.next === 'end') return finish(s);
@@ -437,7 +456,7 @@ function afterConquestResult(s, now, stuck = false) {
   s.phase = 'tie-banner';
   s.q = null;
   s.result = null;
-  banner(s, 'Departajare', `${free} ${free === 1 ? 'ținut rămas' : 'ținuturi rămase'} — 1 întrebare = 1 ținut pentru cel mai rapid`);
+  banner(s, 'Departajare', `${free} ${free === 1 ? 'ținut rămas' : 'ținuturi rămase'} — cel mai apropiat număr ia un ținut`);
   setTimer(s, BANNER_MS, now);
 }
 
@@ -448,15 +467,14 @@ function startWar(s, now) {
 }
 
 function resolveTie(s, now) {
-  const correct = Object.entries(s.answers)
-    .filter(([, a]) => a.c === s.q.answer)
-    .sort((a, b) => a[1].t - b[1].t)
-    .map(([i]) => +i);
+  const correct = numRanking(s);
   s.picks = correct.length ? [correct[0]] : [];
   s.result = {
+    kind: 'num',
     correctAnswer: s.q.answer,
     answers: s.answers,
-    text: correct.length ? `⚡ ${name(s, correct[0])} a fost cel mai rapid și alege un ținut!` : 'Nimeni corect — încă o întrebare de departajare!',
+    ranking: correct,
+    text: correct.length ? `🎯 ${name(s, correct[0])} a fost cel mai aproape și alege un ținut!` : 'Nimeni n-a răspuns — încă o întrebare de departajare!',
   };
   s.phase = 'tie-result';
   setTimer(s, RESULT_MS, now);
@@ -468,7 +486,7 @@ function doTiePick(s, i, rid, now) {
   s.picks = [];
   computeScores(s);
   if (!freeRegions(s).length) return s.mode === 'conquest' ? startWar(s, now) : finish(s);
-  newQuestion(s, 'tie-q', Q_MS, now);
+  newQuestion(s, 'tie-q', NUM_MS, now, 'num');
 }
 
 // ------------------------------------------------------------------ final
@@ -553,8 +571,16 @@ export function applyMove(state, userId, move, now = Date.now()) {
     }
     case 'answer': {
       if (!s.q || move.qid !== s.q.id || !answerers(s).includes(i) || s.answers[i]) return state;
-      const max = s.phase === 'conq-q' ? CONQ_Q_MS : Q_MS;
-      s.answers[i] = { c: move.c, t: Math.max(0, Math.min(max, Math.round(+move.t) || max)) };
+      const max = s.q.kind === 'num' ? NUM_MS : s.phase === 'conq-q' ? CONQ_Q_MS : Q_MS;
+      const t = Math.max(0, Math.min(max, Math.round(+move.t) || max));
+      if (s.q.kind === 'num') {
+        const v = Math.round(Number(move.v));
+        if (!Number.isFinite(v) || Math.abs(v) > 1e9) return state;
+        s.answers[i] = { v, t };
+      } else {
+        if (!Number.isInteger(move.c) || move.c < 0 || move.c > 3) return state;
+        s.answers[i] = { c: move.c, t };
+      }
       if (answerers(s).every((k) => s.answers[k])) resolveQuestion(s, now);
       return s;
     }
@@ -586,6 +612,7 @@ function resolveQuestion(s, now) {
   else if (s.phase === 'battle-q') resolveBattle(s, now);
   else if (s.phase === 'conq-q') resolveConquest(s, now);
   else if (s.phase === 'tie-q') resolveTie(s, now);
+  else if (s.phase === 'duel-q') resolveDuel(s, now);
 }
 
 // Apelat periodic de gazdă: avansează când expiră timpul
@@ -600,13 +627,14 @@ export function tick(state, now = Date.now()) {
     case 'battle-q':
     case 'conq-q':
     case 'tie-q':
+    case 'duel-q':
       resolveQuestion(s, now);
       break;
     case 'expand-result':
       if (s.picks.length) {
         s.phase = 'expand-pick';
         setTimer(s, PICK_MS, now);
-      } else newQuestion(s, 'expand-q', Q_MS, now);
+      } else newQuestion(s, 'expand-q', NUM_MS, now, 'num');
       break;
     case 'expand-pick':
       doExpandPick(s, s.picks[0], rand(validPicks(s, s.picks[0])), now);
@@ -637,13 +665,13 @@ export function tick(state, now = Date.now()) {
       afterConquestResult(s, now);
       break;
     case 'tie-banner':
-      newQuestion(s, 'tie-q', Q_MS, now);
+      newQuestion(s, 'tie-q', NUM_MS, now, 'num');
       break;
     case 'tie-result':
       if (s.picks.length) {
         s.phase = 'tie-pick';
         setTimer(s, PICK_MS, now);
-      } else newQuestion(s, 'tie-q', Q_MS, now);
+      } else newQuestion(s, 'tie-q', NUM_MS, now, 'num');
       break;
     case 'tie-pick':
       doTiePick(s, s.picks[0], rand(validPicks(s, s.picks[0])), now);
@@ -658,6 +686,12 @@ export function botAction(s, i) {
   if (!p?.bot || s.status !== 'playing') return null;
   if (s.q && answerers(s).includes(i) && !s.answers[i]) {
     const delay = 2200 + Math.random() * 7000;
+    if (s.q.kind === 'num') {
+      const a = s.q.answer;
+      const spread = a >= 1000 && a <= 2100 ? 25 : Math.max(2, Math.abs(a) * 0.35);
+      const v = Math.round(a + (Math.random() + Math.random() + Math.random() - 1.5) * spread * (Math.random() < 0.15 ? 0 : 1));
+      return { delay: delay + 2000, move: { type: 'answer', qid: s.q.id, v, t: Math.round(delay + 2000) } };
+    }
     const c = Math.random() < 0.62 ? s.q.answer : Math.floor(Math.random() * s.q.options.length);
     return { delay, move: { type: 'answer', qid: s.q.id, c, t: Math.round(delay) } };
   }

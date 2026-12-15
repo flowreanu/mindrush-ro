@@ -404,3 +404,7 @@ button.dmode{cursor:pointer}.dmode.on{border-color:#FFD36B;box-shadow:0 0 20px r
 .dac-flash h2{font-size:clamp(28px,5vw,46px);color:#FFD36B;text-shadow:0 4px 0 #3A1E00}
 .dac-flash p{margin:6px 0 0;color:#FFEBC0;font-weight:700}
 .dverdict div{margin:2px 0}
+.dnum{display:flex;gap:10px;justify-content:center;margin:6px auto 4px;max-width:420px}
+.dnum .field{flex:1;font-size:26px;font-weight:800;text-align:center;letter-spacing:2px;padding:12px}
+.dnumans{text-align:center;font-size:18px;color:#FFEBC0;margin:4px 0 8px}.dnumans b{font-size:30px;color:#9BF5C2;margin-left:6px}
+.dnumtag{display:block;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#FFD36B;margin-bottom:6px;font-family:inherit}

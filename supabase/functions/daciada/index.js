@@ -11,7 +11,7 @@ const CORS = {
 };
 const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const fail = (msg) => json({ error: msg }, 400);
-const QPHASES = ['expand-q', 'battle-q', 'conq-q', 'tie-q'];
+const QPHASES = ['expand-q', 'battle-q', 'conq-q', 'tie-q', 'duel-q'];
 const AVATARS = ['cheerful-gamer', 'clever-grandmother', 'detective', 'dj', 'female-astronaut', 'grey-cat-glasses', 'nerdy-student', 'quirky-professor'];
 
 async function sha(t) {
@@ -25,6 +25,13 @@ function code() {
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 async function ensurePool(s) {
+  if ((s.npool || []).length < 4) {
+    const used = [...(s.nused || []), ...(s.npool || []).map((q) => q.src)];
+    const { data } = await db.rpc('dg_numq', { n: 15, p_not: used });
+    s.nused = [...(s.nused || []), ...(data || []).map((q) => q.id)].slice(-200);
+    const add = (data || []).map((q) => ({ id: 'n' + q.id + '-' + Math.random().toString(36).slice(2, 6), src: q.id, text: q.q, answer: +q.a }));
+    s.npool = [...(s.npool || []), ...add];
+  }
   if ((s.qpool || []).length >= 6) return;
   const { data } = await db.rpc('dg_questions', { n: 25 });
   const add = (data || []).map((q) => {
@@ -82,7 +89,7 @@ function runBots(s, now) {
 function sanitize(s, meId) {
   const c = structuredClone(s);
   const me = c.players.findIndex((p) => p.id === meId);
-  delete c.qpool; delete c.botPlan; delete c.pending; delete c.turnBase;
+  delete c.qpool; delete c.npool; delete c.nused; delete c.botPlan; delete c.pending; delete c.turnBase;
   if (c.q && QPHASES.includes(c.phase)) {
     delete c.q.answer;
     c.answers = Object.fromEntries(Object.entries(c.answers || {}).map(([k, v]) => [k, +k === me ? v : { done: true }]));
