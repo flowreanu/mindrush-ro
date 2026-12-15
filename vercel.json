@@ -1,38 +1,11 @@
 {
   "outputDirectory": "public",
   "rewrites": [
-    {
-      "source": X,
-      "destination": "/index.html"
-    }
+    { "source": "/((?!img/|app\\.|fx\\.|daciada\\.js|daciada-map\\.js).*)", "destination": "/index.html" }
   ],
   "headers": [
-    {
-      "source": "/img/(.*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=604800"
-        }
-      ]
-    },
-    {
-      "source": "/(app\\.js|app\\.css|fx\\.js)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
-        }
-      ]
-    },
-    {
-      "source": "/((?!img/).*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
-        }
-      ]
-    }
+    { "source": "/img/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
+    { "source": "/(app\\.js|app\\.css|fx\\.js|daciada\\.js|daciada-map\\.js)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }] },
+    { "source": "/((?!img/).*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }] }
   ]
 }
