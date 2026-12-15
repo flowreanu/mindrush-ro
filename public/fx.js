@@ -23,7 +23,20 @@ function tone(freq, start, dur, { type='sine', vol=.12, slide=0, attack=.01, cut
 }
 // soft "pluck": sine + quiet octave, quick decay — like a marimba
 const pluck = (f, t = 0, v = .1, d = .35) => { tone(f, t, d, { vol:v, attack:.004 }); tone(f*2, t, d*.6, { vol:v*.25, attack:.004 }); };
+// zgomot filtrat — explozie surdă, nu agresivă
+function rumble(start = 0, dur = 1.1, vol = .32, cutoff = 420){
+  const a = ac(); if (!a || muted) return;
+  const t = a.currentTime + start, n = Math.floor(a.sampleRate * dur), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.2);
+  const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  src.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(cutoff, t); f.frequency.exponentialRampToValueAtTime(80, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  src.connect(f).connect(g).connect(a.destination); src.start(t);
+}
 export const sfx = {
+  boom(){ rumble(0, 1.2, .34, 520); tone(70, 0, .7, { type:'sine', vol:.22, slide:-35, cutoff:300 }); },
+  collapse(){ rumble(0, 1.8, .36, 600); rumble(.25, 1.4, .22, 300); tone(55, 0, 1.2, { type:'sine', vol:.22, slide:-20, cutoff:240 }); },
+  whoosh(){ rumble(0, .45, .12, 1800); },
   click(){ tone(900, 0, .045, { vol:.04, attack:.002, cutoff:1800 }); },
   tick(){ pluck(1400, 0, .025, .06); },
   tickLow(){ pluck(880, 0, .05, .12); },

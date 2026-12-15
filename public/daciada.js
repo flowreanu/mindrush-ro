@@ -65,16 +65,17 @@ function answerers(s){
 }
 
 export function mountDaciada(ctx, gameId){
-  const { sb, TOKEN, rooms, $, app, esc, fmt, AV, toast, navigate, sfx, confetti, burst, profile, store, enterDac } = ctx;
+  const { nameHtml, sb, TOKEN, rooms, $, app, esc, fmt, AV, toast, navigate, sfx, confetti, burst, profile, store, enterDac } = ctx;
   if (!rooms[gameId]) { toast('Nu ești în camera asta.'); navigate('/'); return () => {}; }
   document.body.classList.add('dacia');
   app.innerHTML = `<div class="dac">
-    <div class="dac-top"><img class="dac-logo" src="${IMG('logo2')}" alt="Daciada"><div class="dac-banner"><img src="${IMG('clepsidra')}" alt=""><span id="dbt">Se încarcă…</span><b id="dsec"></b></div><div class="dac-round" id="dround"></div></div>
+    <div class="dac-top"><img class="dac-logo" src="${IMG('logo3')}" alt="Daciada"><div class="dac-banner"><img src="${IMG('clepsidra')}" alt=""><span id="dbt">Se încarcă…</span><b id="dsec"></b></div><div class="dac-round" id="dround"></div></div>
     <div class="dac-stage" id="dstage"></div>
     <div class="dac-plates" id="dplates"></div>
     <div class="dac-log" id="dlog"></div>
     <div class="dac-modal hidden" id="dmodal"></div>
     <div class="dac-flash hidden" id="dflash"></div>
+    <div class="dac-siege" id="dsiege"></div>
   </div>`;
   const R = { st:null, me:-1, off:0, best:1e9, alive:true, busy:false, built:false, mkey:'', bseq:0, lastSec:null, evs:new Set(), akey:'' };
   const now = () => Date.now() + R.off;
@@ -151,7 +152,7 @@ export function mountDaciada(ctx, gameId){
     setH('#dcaps', Object.entries(s.castle || {}).map(([rid, hp]) => {
       const c = CELL[rid], o = s.owner[rid];
       const hit = fx && fx.rid === rid && fx.type === 'crush';
-      return `<g transform="translate(${c.cx},${c.cy})"><g class="${hit ? 'cshake' : ''}"><circle r="44" fill="url(#dgold)" stroke="#6B4310" stroke-width="3" filter="url(#dds)"/><circle r="35" fill="#3A2510"/><image href="${IMG('cetate-' + Math.max(1, Math.min(3, hp)))}" x="-34" y="-36" width="68" height="68" clip-path="url(#dcc)"/>
+      return `<g transform="translate(${c.cx},${c.cy})"><g class="${hit ? 'cshake' : ''}"><circle r="44" fill="url(#dgold)" stroke="#6B4310" stroke-width="3" filter="url(#dds)"/><circle r="35" fill="#3A2510"/><image href="${IMG('castle-' + Math.max(1, Math.min(3, hp)))}" x="-37" y="-38" width="74" height="74" clip-path="url(#dcc)"/>
         <g transform="translate(0,30)">${[0,1,2].map(k => `<circle cx="${(k-1)*13}" cy="0" r="5" fill="${k < hp ? '#FFD36B' : '#3A2510'}" stroke="#2A1606" stroke-width="2"/>`).join('')}</g>
         <text y="-56" class="pname">${o !== null && o !== undefined ? name(o) : ''}</text><text y="64" class="tname">${c.n}</text></g></g>`;
     }).join(''));
@@ -186,12 +187,12 @@ export function mountDaciada(ctx, gameId){
       if (fx.type === 'crush') {
         const k = fx.hp, dx = (k - 1) * 13;
         const shards = Array.from({ length: 8 }, (_, n) => { const a = n / 8 * Math.PI * 2; return `<rect x="-3" y="-3" width="6" height="6" fill="${n % 2 ? '#FFD36B' : '#8A5A20'}" class="shard" style="--x:${Math.round(Math.cos(a) * 46)}px;--y:${Math.round(Math.sin(a) * 46 - 10)}px"/>`; }).join('');
-        fxh = `<g transform="translate(${c.cx},${c.cy})"><image href="${IMG('cetate-' + Math.min(3, k + 1))}" x="-34" y="-36" width="68" height="68" clip-path="url(#dcc)" class="oldimg"/>
+        fxh = `<g transform="translate(${c.cx},${c.cy})"><image href="${IMG('castle-' + Math.min(3, k + 1))}" x="-37" y="-38" width="74" height="74" clip-path="url(#dcc)" class="oldimg"/>
           <g transform="translate(${dx},30)"><circle r="5" fill="#FFD36B" stroke="#2A1606" stroke-width="2" class="dotbrk"/>${shards}</g></g>
           ${txt('💥 Turn dărâmat!', k > 0 ? `Mai ${k === 1 ? 'rămâne 1 turn' : `rămân ${k} turnuri`}` : '')}`;
       } else if (fx.type === 'fall') {
         fxh = (fx.taken || []).map((r, n) => `<path d="${CELL[r].d}" fill="${col}" class="takeflash" style="animation-delay:${.35 + n * .12}s"/>`).join('') +
-          `<g transform="translate(${c.cx},${c.cy})"><g class="fallc"><circle r="44" fill="url(#dgold)" stroke="#6B4310" stroke-width="3"/><image href="${IMG('cetate-1')}" x="-34" y="-36" width="68" height="68" clip-path="url(#dcc)"/></g><g class="ruin"><image href="${IMG('turn-distrus')}" x="-40" y="-44" width="80" height="80"/></g></g>` +
+          `<g transform="translate(${c.cx},${c.cy})"><g class="fallc"><circle r="44" fill="url(#dgold)" stroke="#6B4310" stroke-width="3"/><image href="${IMG('castle-1')}" x="-37" y="-38" width="74" height="74" clip-path="url(#dcc)"/></g><g class="ruin"><image href="${IMG('castle-0')}" x="-46" y="-46" width="92" height="86"/></g></g>` +
           txt('🏰 Cetatea a căzut!', `${name(fx.by)} ia ${(fx.taken || []).length} ținuturi`);
       } else if (fx.type === 'capture') {
         fxh = `<path d="${c.d}" fill="${col}" class="capflash"/><g transform="translate(${c.cx},${c.cy - 10})"><g class="popin"><image href="${IMG(colOf(fx.by).blz)}" x="-26" y="-30" width="52" height="58"/></g></g>` + txt('⚔️ Cucerit!', name(fx.by));
@@ -199,7 +200,7 @@ export function mountDaciada(ctx, gameId){
         fxh = `<path d="${c.d}" fill="#9BF5C2" class="capflash"/><g transform="translate(${c.cx},${c.cy - 10})"><g class="popin"><image href="${IMG('scut')}" x="-32" y="-34" width="64" height="68"/></g></g>` + txt('🛡️ Apărat! +100', name(fx.by));
       }
       const key = 'fx' + fx.seq + fx.rid + fx.type + R.st.timer?.seq;
-      if (R.fxkey !== key) { R.fxkey = key; ({ crush: sfx.fifty, fall: sfx.fifty, capture: sfx.correct, defend: sfx.join })[fx.type]?.(); }
+      if (R.fxkey !== key) { R.fxkey = key; if (fx.type === 'crush' || fx.type === 'fall') siege(fx); else ({ capture: sfx.correct, defend: sfx.join })[fx.type]?.(); }
     }
     setH('#dfx', fxh);
     if (s.phase === 'battle-aim' && R.aimkey !== s.timer?.seq) { R.aimkey = s.timer?.seq; sfx.lock(); }
@@ -208,6 +209,36 @@ export function mountDaciada(ctx, gameId){
       const el = document.querySelector(`.terr[data-id="${ev.rid}"]`);
       burst(el, ev.type === 'capture' ? colOf(ev.by).c : ev.type === 'defend' ? '#9BF5C2' : '#FFD36B');
     });
+  }
+
+  // scena mare cu cetatea: turnul explodează, imaginea trece la cetatea cu un turn mai puțin
+  function siege(fx){
+    const S = $('#dsiege'); if (!S) return;
+    const fall = fx.type === 'fall', after = fall ? 0 : fx.hp, before = fall ? 1 : Math.min(3, fx.hp + 1), lost = fall ? 0 : fx.hp;
+    const debris = Array.from({ length: 18 }, (_, n) => {
+      const a = (n / 18) * Math.PI * 2 + Math.random() * .4, d = 120 + Math.random() * 170;
+      return `<span class="sg-d" style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d * .7 - 60)}px;--r:${Math.round(Math.random() * 720 - 360)}deg;--s:${(.5 + Math.random()).toFixed(2)}"></span>`;
+    }).join('');
+    const embers = Array.from({ length: 14 }, () => `<span class="sg-e" style="--x:${Math.round(Math.random() * 260 - 130)}px;--y:${Math.round(-90 - Math.random() * 200)}px;--t:${(1 + Math.random()).toFixed(2)}s"></span>`).join('');
+    const pips = [0, 1, 2].map(k => `<i class="${k < after ? 'on' : ''}${k === lost ? ' lost' : ''}"></i>`).join('');
+    const ac = colOf(fx.by).c, dc = colOf(fx.def).c;
+    S.innerHTML = `<div class="sg-in">
+      <div class="sg-who"><b style="color:${ac}">${name(fx.by)}</b> ${fall ? 'dărâmă ultimul turn al lui' : 'asediază cetatea lui'} <b style="color:${dc}">${name(fx.def)}</b></div>
+      <div class="sg-stage">
+        <img class="sg-c sg-before" src="${IMG('castle-' + before)}" alt="">
+        <img class="sg-c sg-after" src="${IMG('castle-' + after)}" alt="">
+        <div class="sg-boom"></div><div class="sg-ring"></div>${debris}${embers}
+      </div>
+      <div class="sg-title">${fall ? '🏰 CETATEA A CĂZUT!' : '💥 TURN DĂRÂMAT!'}</div>
+      <div class="sg-sub">${fall ? `${name(fx.by)} ia toate cele ${(fx.taken || []).length} ținuturi` : after === 1 ? 'Mai rămâne un singur turn!' : `Mai rămân ${after} turnuri`}</div>
+      <div class="sg-pips">${pips}</div></div>`;
+    S.className = 'dac-siege ' + (fall ? 'fall' : 'crush');
+    void S.offsetWidth; S.classList.add('show');
+    sfx.whoosh();
+    clearTimeout(S._t1); clearTimeout(S._t2); clearTimeout(S._t3);
+    S._t1 = setTimeout(() => { (fall ? sfx.collapse : sfx.boom)(); document.querySelector('.dac')?.classList.add('quake'); }, 700);
+    S._t2 = setTimeout(() => document.querySelector('.dac')?.classList.remove('quake'), 1400);
+    S._t3 = setTimeout(() => S.classList.remove('show'), fall ? 2650 : 2500);
   }
 
   /* ---------- plates, banner ---------- */
@@ -222,7 +253,7 @@ export function mountDaciada(ctx, gameId){
       const out = s.status === 'playing' && s.battle && !lands;
       return `<div class="dplate ${on ? 'act' : ''} ${out ? 'out' : ''}" style="--c:${colOf(i).c}">
         <div class="dpav"><img class="blz" src="${IMG(colOf(i).blz)}"><img class="av" src="${AV(p.avatar)}"></div>
-        <div class="dpi"><div class="dpn">${esc(p.name)}${i === R.me ? '<span class="you">TU</span>' : ''}${p.bot ? '<span class="tag">BOT</span>' : ''}</div>
+        <div class="dpi"><div class="dpn">${nameHtml(p.name, p.fx)}${i === R.me ? '<span class="you">TU</span>' : ''}${p.bot ? '<span class="tag">BOT</span>' : ''}</div>
         <div class="dpc">${colOf(i).clan}</div><div class="dps"><b>${fmt(s.scores?.[i] || 0)}</b> puncte · ${lands} ${lands === 1 ? 'ținut' : 'ținuturi'}</div></div>
         <div class="dtw ${brk >= 0 ? 'hit' : ''}">${tw}</div></div>`;
     }).join(''));
@@ -343,12 +374,12 @@ export function mountDaciada(ctx, gameId){
     const key = 'L' + s.players.map(p => p.name).join() + s.mode;
     if (R.mkey === key) return; R.mkey = key;
     const slots = [0,1,2].map(i => { const p = s.players[i];
-      return `<div class="dslot" style="--c:${COL[i].c}"><img class="blz" src="${IMG(COL[i].blz)}">${p ? `<img class="av" src="${AV(p.avatar)}"><b>${esc(p.name)}</b>` : `<span class="empty">?</span><b class="mute">liber</b>`}<small>${COL[i].clan}</small></div>`; }).join('');
+      return `<div class="dslot" style="--c:${COL[i].c}"><img class="blz" src="${IMG(COL[i].blz)}">${p ? `<img class="av" src="${AV(p.avatar)}"><b>${nameHtml(p.name, p.fx)}</b>` : `<span class="empty">?</span><b class="mute">liber</b>`}<small>${COL[i].clan}</small></div>`; }).join('');
     const modeSel = s.kind === 'private' && host
       ? `<div class="dmodes">${Object.entries(MODES).map(([k, m]) => `<button class="dmode ${s.mode === k ? 'on' : ''}" data-m="${k}"><b>${m.name}</b><span>${m.short}</span></button>`).join('')}</div>`
       : `<div class="dmodes"><div class="dmode on"><b>${MODES[s.mode].name}</b><span>${MODES[s.mode].short}</span></div></div>`;
     M.innerHTML = `<div class="dbox center">
-      <img src="${IMG('logo2')}" style="width:240px">
+      <img src="${IMG('logo3')}" style="width:240px">
       ${s.kind === 'public'
         ? `<h2>Căutăm adversari… <span id="dlc"></span></h2><p>Dacă nu se strâng 3 jucători, completăm cu boți.</p>`
         : `<p class="mute" style="margin:0">Codul camerei</p><div class="code">${esc(s.code)}</div>
@@ -365,7 +396,7 @@ export function mountDaciada(ctx, gameId){
   function finish(M){
     const s = R.st, order = s.players.map((_, i) => i).sort((a, b) => s.scores[b] - s.scores[a]);
     const pos = order.indexOf(R.me) + 1;
-    const pod = (i, k) => i === undefined ? '' : `<div class="pod p${k}"><img src="${AV(s.players[i].avatar)}" alt=""><span class="nm">${name(i)}</span><span class="sc">${fmt(s.scores[i])}</span><div class="bar" style="background:linear-gradient(180deg,${colOf(i).c},${colOf(i).d})">${k}</div></div>`;
+    const pod = (i, k) => i === undefined ? '' : `<div class="pod p${k}"><img src="${AV(s.players[i].avatar)}" alt=""><span class="nm">${nameHtml(s.players[i].name, s.players[i].fx)}</span><span class="sc">${fmt(s.scores[i])}</span><div class="bar" style="background:linear-gradient(180deg,${colOf(i).c},${colOf(i).d})">${k}</div></div>`;
     const reg = s.players[R.me]?.reg;
     M.innerHTML = `<div class="dbox center">
       <img src="${IMG('laur')}" style="width:90px">

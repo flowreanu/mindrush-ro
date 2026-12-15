@@ -48,7 +48,7 @@ async function whoAmI(req) {
   if (jwt.split('.').length !== 3) return null;
   const { data } = await db.auth.getUser(jwt);
   if (!data?.user) return null;
-  const { data: p } = await db.from('profiles').select('id,nickname,avatar').eq('id', data.user.id).maybeSingle();
+  const { data: p } = await db.from('profiles').select('id,nickname,avatar,name_fx').eq('id', data.user.id).maybeSingle();
   return p;
 }
 
@@ -94,7 +94,7 @@ function sanitize(s, meId) {
     delete c.q.answer;
     c.answers = Object.fromEntries(Object.entries(c.answers || {}).map(([k, v]) => [k, +k === me ? v : { done: true }]));
   }
-  c.players = c.players.map((p) => ({ name: p.name, bot: !!p.bot, color: p.color, avatar: p.avatar || 'default-fz', reg: !!p.reg, left: !!p.left }));
+  c.players = c.players.map((p) => ({ name: p.name, bot: !!p.bot, color: p.color, avatar: p.avatar || 'default-fz', reg: !!p.reg, left: !!p.left, fx: p.fx || null }));
   return { state: c, me };
 }
 
@@ -160,7 +160,7 @@ async function joinGame(g, nick, token, prof) {
     const n0 = s.players.length;
     s = applyMove(s, pid, { type: 'join', name }, now);
     if (s.players.length === n0) throw new Error('Camera e plină (3 jucători).');
-    Object.assign(s.players[s.players.length - 1], { avatar: prof?.avatar || 'default-fz', reg: !!prof });
+    Object.assign(s.players[s.players.length - 1], { avatar: prof?.avatar || 'default-fz', reg: !!prof, fx: prof?.name_fx || null });
     return s;
   });
   return pid;
@@ -174,7 +174,7 @@ async function createGame(kind, mode, nick, token, prof) {
     if (error) continue;
     const pid = await newPlayer(g.id, nick, token, prof);
     const st = createState({ id: pid, name: nick }, 12, mode, kind);
-    Object.assign(st.players[0], { avatar: prof?.avatar || 'default-fz', reg: !!prof });
+    Object.assign(st.players[0], { avatar: prof?.avatar || 'default-fz', reg: !!prof, fx: prof?.name_fx || null });
     await db.from('dg_games').update({ state: st, version: 1 }).eq('id', g.id);
     return { game: g.id, code: c, player: pid };
   }
