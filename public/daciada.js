@@ -67,7 +67,7 @@ export function mountDaciada(ctx, gameId){
   if (!rooms[gameId]) { toast('Nu ești în camera asta.'); navigate('/'); return () => {}; }
   document.body.classList.add('dacia');
   app.innerHTML = `<div class="dac">
-    <div class="dac-top"><img class="dac-logo" src="${IMG('logo')}" alt="Daciada"><div class="dac-banner"><img src="${IMG('clepsidra')}" alt=""><span id="dbt">Se încarcă…</span><b id="dsec"></b></div><div class="dac-round" id="dround"></div></div>
+    <div class="dac-top"><img class="dac-logo" src="${IMG('logo2')}" alt="Daciada"><div class="dac-banner"><img src="${IMG('clepsidra')}" alt=""><span id="dbt">Se încarcă…</span><b id="dsec"></b></div><div class="dac-round" id="dround"></div></div>
     <div class="dac-stage" id="dstage"></div>
     <div class="dac-plates" id="dplates"></div>
     <div class="dac-log" id="dlog"></div>
@@ -215,9 +215,11 @@ export function mountDaciada(ctx, gameId){
   /* ---------- modal ---------- */
   function modal(){
     const s = R.st, M = $('#dmodal');
-    if (s.status === 'lobby') { M.classList.remove('hidden'); return lobby(M); }
+    const wasHidden = M.classList.contains('hidden');
+    if (s.status === 'lobby') { M.classList.remove('hidden'); M.classList.toggle('opening', wasHidden); return lobby(M); }
     const show = s.phase === 'ready' || QPH.includes(s.phase) || RPH.includes(s.phase) || s.status === 'finished';
     M.classList.toggle('hidden', !show);
+    if (show && wasHidden) M.classList.add('opening'); else if (!wasHidden) M.classList.remove('opening');
     if (!show) { M.innerHTML = ''; R.mkey = ''; return; }
     const key = s.status + s.phase + (s.timer?.seq || 0);
     if (R.mkey === key) {
@@ -233,7 +235,9 @@ export function mountDaciada(ctx, gameId){
            <div class="f r" style="--c:${colOf(s.battle.defender).c}"><div><b>${name(s.battle.defender)}</b><span>APĂRĂ</span></div><img src="${AV(s.players[s.battle.defender].avatar)}"></div></div>`
       : `<div class="dexph">${s.conq && !s.battle && !s.phase.startsWith('tie') && s.phase !== 'ready' || (s.phase === 'ready' && s.conq && Object.values(s.conq.targets || {}).some(Boolean)) ? 'ÎMPĂRȚIREA DACIEI · răspunde corect ca să primești ținutul ales' : s.phase.startsWith('tie') || (s.phase === 'ready' && s.conq && !s.battle) ? 'DEPARTAJARE · cel mai apropiat număr ia un ținut' : 'EXPANSIUNE · scrie numărul · 🥇 cel mai aproape alege 2 ținuturi · 🥈 al doilea 1'}</div>`;
     if (s.phase === 'ready') {
-      M.innerHTML = `<div class="dbox">${head}<div class="dready"><div class="count zoom" id="dcount">3</div><p>Urmează întrebarea…</p></div></div>`;
+      const nx = s.battle && s.phase === 'ready' && s.battle.next === 'duel';
+      M.innerHTML = `<div class="dbox">${head}<div class="dready"><div class="dcd"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="bg"/><circle cx="50" cy="50" r="44" class="fg" id="dring"/></svg><span id="dcount">3</span></div><p>${nx ? 'Urmează întrebarea cu număr…' : 'Urmează întrebarea…'}</p></div></div>`;
+      R.cd = 4;
       return;
     }
     const q = s.q || {}, res = RPH.includes(s.phase) ? s.result : null, num = q.kind === 'num';
@@ -296,7 +300,7 @@ export function mountDaciada(ctx, gameId){
       ? `<div class="dmodes">${Object.entries(MODES).map(([k, m]) => `<button class="dmode ${s.mode === k ? 'on' : ''}" data-m="${k}"><b>${m.name}</b><span>${m.short}</span></button>`).join('')}</div>`
       : `<div class="dmodes"><div class="dmode on"><b>${MODES[s.mode].name}</b><span>${MODES[s.mode].short}</span></div></div>`;
     M.innerHTML = `<div class="dbox center">
-      <img src="${IMG('logo')}" style="width:240px">
+      <img src="${IMG('logo2')}" style="width:240px">
       ${s.kind === 'public'
         ? `<h2>Căutăm adversari… <span id="dlc"></span></h2><p>Dacă nu se strâng 3 jucători, completăm cu boți.</p>`
         : `<p class="mute" style="margin:0">Codul camerei</p><div class="code">${esc(s.code)}</div>
@@ -365,7 +369,12 @@ export function mountDaciada(ctx, gameId){
     else if (s.status === 'playing' && s.deadline) { left = (s.deadline - now()) / 1000; total = (s.timer?.ms || 1) / 1000; }
     const v = left == null ? '' : Math.max(0, Math.ceil(left));
     $('#dsec').textContent = v; $('#dlc') && ($('#dlc').textContent = v);
-    const c = $('#dcount'); if (c && v !== '' && c.textContent != Math.max(1, v)) { c.textContent = Math.max(1, v); c.classList.remove('zoom'); void c.offsetWidth; c.classList.add('zoom'); sfx.beep(); }
+    const c = $('#dcount');
+    if (c && left != null) {
+      const n = Math.max(1, Math.min(3, Math.ceil(left - 0.15)));
+      if (n < R.cd) { R.cd = n; c.textContent = n; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); sfx.beep(); }
+      const ring = $('#dring'); if (ring) ring.style.strokeDashoffset = String(276.5 * (1 - Math.max(0, Math.min(1, left / total))));
+    }
     const bar = $('#dqbar'); if (bar && left != null) bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / total))})`;
     if (v !== R.lastSec) { if (QPH.includes(s.phase) && v <= 3 && v > 0 && answerers(s).includes(R.me) && !s.answers?.[R.me]) sfx.tickLow(); R.lastSec = v; }
   }

@@ -1,7 +1,7 @@
 {
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/((?!img/|app\\.|fx\\.|daciada\\.js|daciada-map\\.js).*)", "destination": "/index.html" }
+    { "source": "/((?!img/|app\\.|fx\\.|daciada\\.js|daciada-map\\.js|build\\.txt).*)", "destination": "/index.html" }
   ],
   "headers": [
     { "source": "/img/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },

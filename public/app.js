@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { sfx, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=6';
-import { mountDaciada, dacCall, MODES as DMODES } from '/daciada.js?v=4';
+import { mountDaciada, dacCall, MODES as DMODES } from '/daciada.js?v=5';
 
 const sb = createClient('https://cbtlgfaksrgshwlarcaq.supabase.co', 'sb_publishable_9z7bGOz4dGyhFS3PZqErqw_xDOs3x5T');
 
@@ -103,12 +103,16 @@ function nickModal(first){
 
 /* ---------- router ---------- */
 let stopRoom = () => {};
-function navigate(path){ history.pushState({}, '', path); route(); }
+function navigate(path){ history.pushState({}, '', path); route(); checkBuild(); }
 document.addEventListener('click', e => {
   const a = e.target.closest('a[data-link]');
   if (a && a.origin === location.origin) { e.preventDefault(); navigate(a.pathname); }
 });
 window.addEventListener('popstate', route);
+// dacă site-ul a fost actualizat între timp, reîncărcăm pagina (altfel rămâne codul vechi în tab)
+const BUILD = '1797359554';
+async function checkBuild(){ try { const b = (await (await fetch('/build.txt', { cache: 'no-store' })).text()).trim(); if (b && /^\d+$/.test(b) && b !== BUILD) location.reload(); } catch {} }
+setInterval(checkBuild, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
 function setNav(k){ document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === k)); }
 
 function route(){
@@ -164,7 +168,7 @@ const DCTX = { sb, TOKEN, rooms, $, app, esc, fmt, AV, toast, errMsg, navigate: 
 function dacJoinPage(code){
   app.innerHTML = `
   <div class="card mode" style="max-width:560px;margin:20px auto;min-height:420px;background-image:url(/img/ui/daciada.webp);text-align:center;align-items:center">
-    <img src="/img/daciada/logo.webp" alt="" style="width:260px">
+    <img src="/img/daciada/logo2.webp" alt="" style="width:260px">
     <h2 style="font-size:26px">Ai fost chemat la luptă!</h2>
     <div class="code">${esc(code)}</div>
     <div style="width:100%">${nickBar('nick')}</div>
