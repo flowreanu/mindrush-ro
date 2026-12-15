@@ -105,7 +105,7 @@ export function mountDaciada(ctx, roomId){
       return `<div class="dplate ${act ? 'act' : ''} ${s.alive[i] ? '' : 'out'} ${i === s.me ? 'me' : ''}" style="--c:${SEAT[i].c}">
         <div class="dpav"><img class="blz" src="${IMG(SEAT[i].blz)}"><img class="av" src="${AV(p.avatar)}"></div>
         <div class="dpi"><div class="dpn">${esc(p.nick)}${i === s.me ? '<span class="you">TU</span>' : ''}${p.bot ? '<span class="tag">BOT</span>' : ''}</div>
-        <div class="dpc">${SEAT[i].clan}</div><div class="dps"><b>${fmt(s.scores[i])}</b> puncte · ${cnt[i]} ținuturi</div></div>
+        <div class="dpc">${SEAT[i].clan}</div><div class="dps"><b>${fmt(s.scores[i])}</b> puncte · ${cnt[i]} ${cnt[i] === 1 ? 'ținut' : 'ținuturi'}</div></div>
         <div class="dtw">${tw}</div></div>`;
     }).join('');
     const L = s.log || [];
