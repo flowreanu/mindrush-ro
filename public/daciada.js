@@ -1,4 +1,5 @@
 import { MAP } from '/daciada-map.js?v=1';
+import { ambient } from '/fx.js?v=8';
 
 export const FN = 'https://cbtlgfaksrgshwlarcaq.supabase.co/functions/v1/daciada';
 const KEY = 'sb_publishable_9z7bGOz4dGyhFS3PZqErqw_xDOs3x5T';
@@ -253,7 +254,7 @@ export function mountDaciada(ctx, gameId){
       const out = s.status === 'playing' && s.battle && !lands;
       return `<div class="dplate ${on ? 'act' : ''} ${out ? 'out' : ''}" style="--c:${colOf(i).c}">
         <div class="dpav"><img class="blz" src="${IMG(colOf(i).blz)}"><img class="av" src="${AV(p.avatar)}"></div>
-        <div class="dpi"><div class="dpn">${nameHtml(p.name, p.fx)}${i === R.me ? '<span class="you">TU</span>' : ''}${p.bot ? '<span class="tag">BOT</span>' : ''}</div>
+        <div class="dpi"><div class="dpn">${nameHtml(p.name, p.fx, p.role)}${i === R.me ? '<span class="you">TU</span>' : ''}${p.bot ? '<span class="tag">BOT</span>' : ''}</div>
         <div class="dpc">${colOf(i).clan}</div><div class="dps"><b>${fmt(s.scores?.[i] || 0)}</b> puncte · ${lands} ${lands === 1 ? 'ținut' : 'ținuturi'}</div></div>
         <div class="dtw ${brk >= 0 ? 'hit' : ''}">${tw}</div></div>`;
     }).join(''));
@@ -374,7 +375,7 @@ export function mountDaciada(ctx, gameId){
     const key = 'L' + s.players.map(p => p.name).join() + s.mode;
     if (R.mkey === key) return; R.mkey = key;
     const slots = [0,1,2].map(i => { const p = s.players[i];
-      return `<div class="dslot" style="--c:${COL[i].c}"><img class="blz" src="${IMG(COL[i].blz)}">${p ? `<img class="av" src="${AV(p.avatar)}"><b>${nameHtml(p.name, p.fx)}</b>` : `<span class="empty">?</span><b class="mute">liber</b>`}<small>${COL[i].clan}</small></div>`; }).join('');
+      return `<div class="dslot" style="--c:${COL[i].c}"><img class="blz" src="${IMG(COL[i].blz)}">${p ? `<img class="av" src="${AV(p.avatar)}"><b>${nameHtml(p.name, p.fx, p.role)}</b>` : `<span class="empty">?</span><b class="mute">liber</b>`}<small>${COL[i].clan}</small></div>`; }).join('');
     const modeSel = s.kind === 'private' && host
       ? `<div class="dmodes">${Object.entries(MODES).map(([k, m]) => `<button class="dmode ${s.mode === k ? 'on' : ''}" data-m="${k}"><b>${m.name}</b><span>${m.short}</span></button>`).join('')}</div>`
       : `<div class="dmodes"><div class="dmode on"><b>${MODES[s.mode].name}</b><span>${MODES[s.mode].short}</span></div></div>`;
@@ -396,7 +397,7 @@ export function mountDaciada(ctx, gameId){
   function finish(M){
     const s = R.st, order = s.players.map((_, i) => i).sort((a, b) => s.scores[b] - s.scores[a]);
     const pos = order.indexOf(R.me) + 1;
-    const pod = (i, k) => i === undefined ? '' : `<div class="pod p${k}"><img src="${AV(s.players[i].avatar)}" alt=""><span class="nm">${nameHtml(s.players[i].name, s.players[i].fx)}</span><span class="sc">${fmt(s.scores[i])}</span><div class="bar" style="background:linear-gradient(180deg,${colOf(i).c},${colOf(i).d})">${k}</div></div>`;
+    const pod = (i, k) => i === undefined ? '' : `<div class="pod p${k}"><img src="${AV(s.players[i].avatar)}" alt=""><span class="nm">${nameHtml(s.players[i].name, s.players[i].fx, s.players[i].role)}</span><span class="sc">${fmt(s.scores[i])}</span><div class="bar" style="background:linear-gradient(180deg,${colOf(i).c},${colOf(i).d})">${k}</div></div>`;
     const reg = s.players[R.me]?.reg;
     M.innerHTML = `<div class="dbox center">
       <img src="${IMG('laur')}" style="width:90px">
@@ -415,7 +416,7 @@ export function mountDaciada(ctx, gameId){
     if (first && s.status !== 'playing') return;
     const F = $('#dflash');
     F.innerHTML = `<div><h2>${esc(b.title)}</h2><p>${esc(b.sub || '')}</p></div>`;
-    F.classList.remove('hidden'); sfx.go();
+    F.classList.remove('hidden'); sfx.whoosh();
     clearTimeout(F._t); F._t = setTimeout(() => F.classList.add('hidden'), 2400);
   }
 
@@ -436,10 +437,13 @@ export function mountDaciada(ctx, gameId){
   }
 
   function render(){
+    const s0 = R.st, pk = s0.phase + ':' + (s0.timer?.seq || 0);
+    ambient(s0.status === 'lobby');
+    if (pk !== R.sndKey) { R.sndKey = pk; if (s0.phase === 'ready') sfx.riser(3); else if (QPH.includes(s0.phase)) sfx.go(); }
     paintMap(); plates(); modal(); flash();
     $('#dbt').textContent = bannerText();
     const s = R.st, k = s.phase + (s.timer?.seq || 0);
-    if (k !== R.akey) { R.akey = k; if (actor(s) === R.me && s.status === 'playing') sfx.go(); }
+    if (k !== R.akey) { R.akey = k; if (actor(s) === R.me && s.status === 'playing') sfx.join(); }
   }
   function camera(s){
     const svg = document.querySelector('.dac-map'); if (!svg) return;
@@ -471,5 +475,5 @@ export function mountDaciada(ctx, gameId){
     if (v !== R.lastSec) { if (QPH.includes(s.phase) && v <= 3 && v > 0 && answerers(s).includes(R.me) && !s.answers?.[R.me]) sfx.tickLow(); R.lastSec = v; }
   }
 
-  return () => { R.alive = false; clearInterval(iv); cancelAnimationFrame(raf); document.body.classList.remove('dacia'); };
+  return () => { ambient(false); R.alive = false; clearInterval(iv); cancelAnimationFrame(raf); document.body.classList.remove('dacia'); };
 }

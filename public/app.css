@@ -559,3 +559,24 @@ body.dacia::-webkit-scrollbar,html:has(body.dacia)::-webkit-scrollbar{display:no
 .prsstat{display:flex;flex-direction:column;align-items:center;gap:6px}
 a.lb-row{color:inherit;text-decoration:none;cursor:pointer}
 a.lb-row:hover{background:rgba(255,255,255,.05)}
+/* insigne de grad */
+.rb{display:inline-flex;align-items:center;gap:3px;margin-left:7px;padding:2px 7px 2px 5px;border-radius:999px;font-family:Inter,system-ui,sans-serif;font-size:.58em;font-weight:900;letter-spacing:.06em;line-height:1.4;vertical-align:middle;white-space:nowrap;-webkit-text-fill-color:initial;color:#fff;text-shadow:none;border:1px solid rgba(255,255,255,.25)}
+.rb-owner{background:linear-gradient(135deg,#FF3D3D,#FFB13D 55%,#FFE27A);color:#3A0A00;box-shadow:0 0 12px rgba(255,120,40,.55);animation:rbglow 2.4s ease-in-out infinite}
+.rb-admin{background:linear-gradient(135deg,#C0262B,#7A0F14);box-shadow:0 0 8px rgba(220,40,40,.45)}
+.rb-moderator{background:linear-gradient(135deg,#1F8A5B,#0E5A3A)}
+.rb-helper{background:linear-gradient(135deg,#2A7FD4,#174C8C)}
+.rb-vip{background:linear-gradient(135deg,#8B5CF6,#5B2BC4)}
+@keyframes rbglow{50%{box-shadow:0 0 20px rgba(255,150,40,.9)}}
+.rolelist{display:flex;flex-direction:column;gap:8px}
+.rolelist div{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.04)}
+.rolelist .rb{font-size:12px;margin:0;min-width:104px;justify-content:center}
+.srow{display:flex;align-items:center;gap:12px;padding:10px;border-radius:14px;border:1px solid rgba(255,255,255,.06);margin-bottom:8px;flex-wrap:wrap}
+.srow.banned{border-color:rgba(255,90,70,.45);background:rgba(255,60,40,.06)}
+.srow>img{width:44px;height:44px;border-radius:50%}
+.srow .si{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}
+.srow .si .n{color:inherit;text-decoration:none;font-weight:800;font-size:16px}
+.srow .sa{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.rsel{padding:7px 10px;font-size:13px;width:auto;color:#fff;background:#16163a;border-radius:10px}
+.rsel option{color:#fff;background:#16163a}
+.srch{display:flex;gap:10px;margin-bottom:14px}.srch .field{flex:1}
+.slog{display:flex;flex-direction:column;gap:6px;font-size:14px;max-height:340px;overflow:auto}

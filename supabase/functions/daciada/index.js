@@ -48,7 +48,7 @@ async function whoAmI(req) {
   if (jwt.split('.').length !== 3) return null;
   const { data } = await db.auth.getUser(jwt);
   if (!data?.user) return null;
-  const { data: p } = await db.from('profiles').select('id,nickname,avatar,name_fx,prs').eq('id', data.user.id).maybeSingle();
+  const { data: p } = await db.from('profiles').select('id,nickname,avatar,name_fx,prs,role,banned_until').eq('id', data.user.id).maybeSingle();
   return p;
 }
 
@@ -94,7 +94,7 @@ function sanitize(s, meId) {
     delete c.q.answer;
     c.answers = Object.fromEntries(Object.entries(c.answers || {}).map(([k, v]) => [k, +k === me ? v : { done: true }]));
   }
-  c.players = c.players.map((p) => ({ name: p.name, bot: !!p.bot, color: p.color, avatar: p.avatar || 'default-fz', reg: !!p.reg, left: !!p.left, fx: p.fx || null }));
+  c.players = c.players.map((p) => ({ name: p.name, bot: !!p.bot, color: p.color, avatar: p.avatar || 'default-fz', reg: !!p.reg, left: !!p.left, fx: p.fx || null, role: p.role || null }));
   return { state: c, me };
 }
 
@@ -143,6 +143,11 @@ async function findMe(gameId, token) {
   return data;
 }
 function cleanNick(nick, prof) {
+  const bu = prof?.banned_until;
+  if (bu && (String(bu).includes('infinity') || new Date(bu).getTime() > Date.now())) {
+    const t = new Date(bu);
+    throw new Error('Contul tău e suspendat' + (isFinite(t) && t.getFullYear() < 9000 ? ' până la ' + t.toLocaleString('ro-RO', { timeZone: 'Europe/Bucharest', dateStyle: 'short', timeStyle: 'short' }) : '') + '.');
+  }
   if (prof) { if (!prof.nickname) throw new Error('Alege-ți mai întâi un nickname din profil.'); return prof.nickname; }
   const n = String(nick || '').replace(/\s+/g, ' ').trim();
   if (n.length < 2 || n.length > 16) throw new Error('Nickname-ul trebuie să aibă 2–16 caractere.');
@@ -162,7 +167,7 @@ async function joinGame(g, nick, token, prof) {
     const n0 = s.players.length;
     s = applyMove(s, pid, { type: 'join', name }, now);
     if (s.players.length === n0) throw new Error('Camera e plină (3 jucători).');
-    Object.assign(s.players[s.players.length - 1], { avatar: prof?.avatar || 'default-fz', reg: !!prof, fx: prof?.name_fx || null });
+    Object.assign(s.players[s.players.length - 1], { avatar: prof?.avatar || 'default-fz', reg: !!prof, fx: prof?.name_fx || null, role: prof?.role || null });
     return s;
   });
   return pid;
@@ -176,7 +181,7 @@ async function createGame(kind, mode, nick, token, prof) {
     if (error) continue;
     const pid = await newPlayer(g.id, nick, token, prof);
     const st = createState({ id: pid, name: nick }, 12, mode, kind);
-    Object.assign(st.players[0], { avatar: prof?.avatar || 'default-fz', reg: !!prof, fx: prof?.name_fx || null });
+    Object.assign(st.players[0], { avatar: prof?.avatar || 'default-fz', reg: !!prof, fx: prof?.name_fx || null, role: prof?.role || null });
     await db.from('dg_games').update({ state: st, version: 1 }).eq('id', g.id);
     return { game: g.id, code: c, player: pid };
   }

@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { sfx, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=7';
-import { mountDaciada, dacCall, MODES as DMODES } from '/daciada.js?v=7';
+import { sfx, ambient, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=8';
+import { mountDaciada, dacCall, MODES as DMODES } from '/daciada.js?v=8';
 
 const sb = createClient('https://cbtlgfaksrgshwlarcaq.supabase.co', 'sb_publishable_9z7bGOz4dGyhFS3PZqErqw_xDOs3x5T');
 
@@ -40,7 +40,7 @@ function prsModal(p){
   const avgSec = mc ? (15 * (1 - (+p.mc_speed || 0) / mc)) : 0;
   const prec = na ? Math.round((+p.num_score || 0) / na * 100) : 0;
   const conf = Math.round((1 - Math.exp(-(ma + na) / 60)) * 100);
-  modal(`<h2 style="margin:0">PRS · ${nameHtml(p.nickname, p.name_fx)}</h2>
+  modal(`<h2 style="margin:0">PRS · ${nameHtml(p.nickname, p.name_fx, p.role)}</h2>
     <p class="mute" style="margin:4px 0 0;font-size:13px">Scorul pe răspunsuri corecte — valoarea reală a jucătorului</p>
     <div class="prsbig"><b>${fmt(p.prs || 1000)}</b><span>${prsTier(p.prs || 1000)}</span></div>
     <div class="prsrows">
@@ -53,7 +53,10 @@ function prsModal(p){
     <button class="btn" id="prsx" style="margin-top:10px">Închide</button>`);
   $('#prsx').onclick = closeModal;
 }
-const nameHtml = (n, fx) => `<span class="nfx${fx ? ' nfx-' + esc(fx) : ''}">${esc(n || '')}</span>`;
+const ROLES = { owner:['OWNER','👑',5], admin:['ADMIN','⚔️',4], moderator:['MOD','🛡️',3], helper:['HELPER','💬',2], vip:['VIP','⭐',1] };
+const roleLvl = r => ROLES[r]?.[2] || 0;
+const roleBadge = r => ROLES[r] ? `<span class="rb rb-${r}" title="${ROLES[r][0]}">${ROLES[r][1]} ${ROLES[r][0]}</span>` : '';
+const nameHtml = (n, fx, role) => `<span class="nfx${fx ? ' nfx-' + esc(fx) : ''}">${esc(n || '')}</span>${roleBadge(role)}`;
 let owned = new Set();
 async function loadOwned(){ owned = new Set(); if (!session) return; const { data } = await sb.from('owned_items').select('item'); (data || []).forEach(r => owned.add(r.item)); }
 const CATS = ['Cultură generală','Geografie','Știință','Matematică','Filme','Istorie'];
@@ -98,8 +101,12 @@ async function loadProfile(){
 }
 function renderMe(){
   const el = $('#meChip');
+  // link „Staff” în meniu doar pentru helper și mai sus
+  const nav = document.querySelector('header nav'); let sl = document.querySelector('[data-nav="staff"]');
+  if (roleLvl(profile?.role) >= 2) { if (!sl && nav) nav.insertAdjacentHTML('beforeend', '<a href="/staff" data-link data-nav="staff"><span class="ic">🛡️</span>Staff</a>'); }
+  else if (sl) sl.remove();
   if (!profile) { el.innerHTML = '<span class="me-login">Intră în cont</span>'; return; }
-  el.innerHTML = `<img src="${AV(profile.avatar)}" alt=""><span><span class="nm">${nameHtml(profile.nickname || 'Profil', profile.name_fx)}</span><span class="pts">${fmt(profile.balance)} puncte</span></span>`;
+  el.innerHTML = `<img src="${AV(profile.avatar)}" alt=""><span><span class="nm">${nameHtml(profile.nickname || 'Profil', profile.name_fx, profile.role)}</span><span class="pts">${fmt(profile.balance)} puncte</span></span>`;
 }
 sb.auth.onAuthStateChange((ev, s) => {
   const changed = (s?.user?.id) !== (session?.user?.id);
@@ -147,13 +154,13 @@ document.addEventListener('click', e => {
 });
 window.addEventListener('popstate', route);
 // dacă site-ul a fost actualizat între timp, reîncărcăm pagina (altfel rămâne codul vechi în tab)
-const BUILD = '1797367921';
+const BUILD = '1797376308';
 async function checkBuild(){ try { const b = (await (await fetch('/build.txt', { cache: 'no-store' })).text()).trim(); if (b && /^\d+$/.test(b) && b !== BUILD) location.reload(); } catch {} }
 setInterval(checkBuild, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
 function setNav(k){ document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === k)); }
 
 function route(){
-  stopRoom(); stopRoom = () => {};
+  stopRoom(); stopRoom = () => {}; ambient(false);
   document.body.classList.remove('arena','dacia');
   const p = location.pathname.replace(/\/+$/,'') || '/';
   let m;
@@ -166,6 +173,7 @@ function route(){
   if (p === '/clasament') { setNav('clasament'); return leaderboard(); }
   if (p === '/magazin') { setNav('magazin'); return shop(); }
   if (p === '/profil') { setNav(''); return profilePage(); }
+  if (p === '/staff') { setNav('staff'); return staffPage(); }
   { const m = p.match(/^\/jucator\/([0-9a-f-]{36})$/); if (m) { setNav(''); return playerPage(m[1]); } }
   history.replaceState({}, '', '/'); home();
 }
@@ -215,7 +223,7 @@ function dacJoinPage(code){
   $('#go').onclick = () => { const n = guestNick('nick'); if (n !== false) enterDac('join', { code, nick: n }); };
 }
 function nickBar(id){
-  if (profile?.nickname) return `<div class="card nickbar"><img src="${AV(profile.avatar)}" alt=""><div style="flex:1;text-align:left"><div style="font-family:var(--display);font-weight:800;font-size:18px">${nameHtml(profile.nickname, profile.name_fx)}</div><small>Punctele se salvează în cont · ${fmt(profile.balance)} puncte</small></div><img src="/img/ranks/${rankOf(profile.total_points).img}.webp" alt="" style="box-shadow:none;border-radius:0;width:48px;height:48px;object-fit:contain"></div>`;
+  if (profile?.nickname) return `<div class="card nickbar"><img src="${AV(profile.avatar)}" alt=""><div style="flex:1;text-align:left"><div style="font-family:var(--display);font-weight:800;font-size:18px">${nameHtml(profile.nickname, profile.name_fx, profile.role)}</div><small>Punctele se salvează în cont · ${fmt(profile.balance)} puncte</small></div><img src="/img/ranks/${rankOf(profile.total_points).img}.webp" alt="" style="box-shadow:none;border-radius:0;width:48px;height:48px;object-fit:contain"></div>`;
   return `<div class="card nickbar"><img src="${AV('default-fz')}" alt=""><div style="flex:1;text-align:left"><input class="field" id="${id}" maxlength="16" placeholder="Scrie-ți nickname-ul…" value="${esc(store.get('mr_nick',''))}"><small>Joci ca invitat · <a href="/profil" data-link>Intră în cont</a> ca să-ți păstrezi punctele</small></div></div>`;
 }
 const shine = '<span class="shine"></span>';
@@ -323,7 +331,7 @@ function roomPage(roomId){
       <div class="pl ${p.id === s.me ? 'me' : ''}" data-id="${p.id}">
         ${show ? `<span class="rk">${i+1}</span>` : ''}
         <img src="${AV(p.avatar)}" alt="">
-        <span class="n">${nameHtml(p.nick, p.fx)} ${p.bot ? '<span class="tag">BOT</span>' : ''}</span>
+        <span class="n">${nameHtml(p.nick, p.fx, p.role)} ${p.bot ? '<span class="tag">BOT</span>' : ''}</span>
         ${p.answered ? '<span class="ok">✓</span>' : ''}
         ${show ? `<span class="s" data-v="${(R.scores||{})[p.id] ?? 0}">${fmt((R.scores||{})[p.id] ?? 0)}</span>` : ''}
       </div>`).join('');
@@ -343,6 +351,9 @@ function roomPage(roomId){
     const key = s.status + '|' + s.phase + '|' + s.q_index;
     const changed = key !== R.key; R.key = key;
     const st = $('#stage');
+    ambient(s.status === 'lobby');
+    if (changed && s.phase === 'intro') sfx.riser(Math.max(1.5, (s.intro_time || 4) - .6));
+    if (changed && s.phase === 'question' && s.q_index > 0) sfx.go();
     if (s.status === 'lobby') return lobby(st, changed);
     if (s.status === 'finished') { if (changed) finished(st); return; }
     if (s.phase === 'intro') { if (changed) { st.innerHTML = `<div class="big-center"><span class="chip gold">15 întrebări · de la ușor la greu</span><div class="count zoom" id="cd">3</div><h2>Pregătește-te!</h2><p class="mute">Răspunde repede — viteza aduce puncte în plus.</p></div>`; R.lastCount = null; } return; }
@@ -356,7 +367,7 @@ function roomPage(roomId){
   function lobby(st, changed){
     const s = R.st;
     const humans = s.players.filter(p => !p.bot).length;
-    const avs = `<div class="lobby-avs">${s.players.map(p => `<div><img src="${AV(p.avatar)}" alt="">${nameHtml(p.nick, p.fx)}</div>`).join('')}${s.players.length < 4 ? Array(4 - s.players.length).fill('<div><span class="empty">?</span><span class="mute">…</span></div>').join('') : ''}</div>`;
+    const avs = `<div class="lobby-avs">${s.players.map(p => `<div><img src="${AV(p.avatar)}" alt="">${nameHtml(p.nick, p.fx, p.role)}</div>`).join('')}${s.players.length < 4 ? Array(4 - s.players.length).fill('<div><span class="empty">?</span><span class="mute">…</span></div>').join('') : ''}</div>`;
     if (s.kind === 'public') {
       if (changed) st.innerHTML = `<div class="big-center"><span class="chip">⚡ Joc rapid</span><h2>Căutăm adversari…</h2><div class="count" id="cd">15</div><div id="avs"></div><p class="mute" id="lobbyInfo"></p></div>`;
       $('#avs').innerHTML = avs;
@@ -506,7 +517,7 @@ function roomPage(roomId){
 
   function finished(st){
     const s = R.st, P = s.players, me = P.find(p => p.id === s.me), pos = P.indexOf(me) + 1;
-    const pod = (p, k) => p ? `<div class="pod p${k}"><img src="${AV(p.avatar)}" alt=""><span class="nm">${nameHtml(p.nick, p.fx)}</span><span class="sc">${fmt(p.score)}</span><div class="bar">${k}</div></div>` : '';
+    const pod = (p, k) => p ? `<div class="pod p${k}"><img src="${AV(p.avatar)}" alt=""><span class="nm">${nameHtml(p.nick, p.fx, p.role)}</span><span class="sc">${fmt(p.score)}</span><div class="bar">${k}</div></div>` : '';
     const guest = !me?.registered;
     st.innerHTML = `<div class="finish"><div class="big-center" style="justify-content:flex-start;gap:12px">
       ${pos === 1 ? '<img class="trophy" src="/img/ui/trophy.webp" alt="">' : ''}
@@ -531,15 +542,15 @@ function roomPage(roomId){
 /* ---------- leaderboard ---------- */
 async function leaderboard(){
   app.innerHTML = `<div class="pagehead"><img src="/img/ui/trophy.webp" alt=""><div><h1>Clasament</h1><p class="mute" style="margin:4px 0 0">Top 50 jucători după PMJ — punctele din meciurile jucate. Apasă pe un jucător ca să-i vezi profilul și PRS-ul.</p></div></div><div id="lbpod"></div><div class="card lb" id="lb"><div class="big-center" style="padding:40px"><div class="spin"></div></div></div>`;
-  const { data, error } = await sb.from('profiles').select('id,nickname,avatar,total_points,wins,games,name_fx')
+  const { data, error } = await sb.from('profiles').select('id,nickname,avatar,total_points,wins,games,name_fx,role')
     .not('nickname','is',null).order('total_points', { ascending:false }).limit(50);
   if (error) return toast(errMsg(error));
-  const pod = (p, k) => p ? `<div class="pod p${k}"><img src="${AV(p.avatar)}" alt=""><span class="nm">${nameHtml(p.nickname, p.name_fx)}</span><span class="sc">${fmt(p.total_points)}</span><div class="bar">${k}</div></div>` : '';
+  const pod = (p, k) => p ? `<div class="pod p${k}"><img src="${AV(p.avatar)}" alt=""><span class="nm">${nameHtml(p.nickname, p.name_fx, p.role)}</span><span class="sc">${fmt(p.total_points)}</span><div class="bar">${k}</div></div>` : '';
   if (data.length) $('#lbpod').innerHTML = `<div class="lbpod podium">${pod(data[1],2)}${pod(data[0],1)}${pod(data[2],3)}</div>`;
   $('#lb').innerHTML = data.length ? data.map((p,i) => `
     <a class="lb-row" href="/jucator/${p.id}" data-link>
       <span class="pos">${i+1}</span><img class="av" src="${AV(p.avatar)}" alt="">
-      <span><span class="n">${nameHtml(p.nickname, p.name_fx)}</span><br><span class="mute" style="font-size:13px">${p.games} meciuri · ${p.wins} victorii</span></span>
+      <span><span class="n">${nameHtml(p.nickname, p.name_fx, p.role)}</span><br><span class="mute" style="font-size:13px">${p.games} meciuri · ${p.wins} victorii</span></span>
       <img class="rank" src="/img/ranks/${rankOf(p.total_points).img}.webp" alt="" title="${rankOf(p.total_points).n}">
       <span class="p">${fmt(p.total_points)} <small class="mute">PMJ</small></span>
     </a>`).join('') : '<p class="mute" style="padding:24px;text-align:center">Încă nu e nimeni în clasament. Fii primul! ⚡</p>';
@@ -623,7 +634,7 @@ function profilePage(){
     <div class="prof-head">
       <img class="av" src="${AV(p.avatar)}" alt="">
       <div class="who">
-        <h1>${nameHtml(p.nickname || '—', p.name_fx)} <button class="btn sm" id="ed">✏️ Schimbă</button></h1>
+        <h1>${nameHtml(p.nickname || '—', p.name_fx, p.role)} <button class="btn sm" id="ed">✏️ Schimbă</button></h1>
         <div class="rankline"><img src="/img/ranks/${rk.img}.webp" alt=""><div><b>${rk.n}</b><div class="prog"><i style="width:${Math.max(3, rk.pct)}%"></i></div>
           <span class="mute" style="font-size:12.5px;font-weight:600">${rk.next ? `${fmt(rk.next.min - p.total_points)} PMJ până la ${rk.next.n}` : 'Rang maxim atins 👑'}</span></div></div>
       </div>
@@ -664,9 +675,82 @@ function profilePage(){
   });
 }
 
+/* ---------- staff: grade de acces ---------- */
+const ROLE_INFO = [
+  ['owner', 'Tot. Dă și ia orice grad, inclusiv Admin.'],
+  ['admin', 'Suspendă oricât (și permanent), dă gradele Moderator, Helper și VIP.'],
+  ['moderator', 'Suspendă jucători până la 7 zile, ridică suspendări, redenumește.'],
+  ['helper', 'Vede panoul staff și redenumește nickname-uri nepotrivite.'],
+  ['vip', 'Doar insignă — fără puteri.']
+];
+async function staffPage(){
+  const me = roleLvl(profile?.role);
+  if (me < 2) { app.innerHTML = '<div class="card" style="padding:40px;text-align:center"><h2>Nu ai acces aici</h2><a class="btn" href="/" data-link>Acasă</a></div>'; return; }
+  app.innerHTML = `
+  <div class="shop-top"><div><h1>🛡️ Staff</h1><p class="mute" style="margin:6px 0 0">Gradul tău: ${roleBadge(profile.role)}</p></div></div>
+  <div class="card section"><h2>Grade de acces</h2><div class="rolelist">${ROLE_INFO.map(([r, d]) => `<div>${roleBadge(r)}<span>${d}</span></div>`).join('')}</div></div>
+  <div class="card section" style="margin-top:18px">
+    <h2>Jucători</h2>
+    <div class="srch"><input class="field" id="sq" placeholder="Caută după nickname…"><button class="btn primary" id="sgo">Caută</button></div>
+    <div id="slist"><div class="spin"></div></div>
+  </div>
+  ${me >= 3 ? '<div class="card section" style="margin-top:18px"><h2>Jurnal staff</h2><div id="slog" class="slog"></div></div>' : ''}`;
+  const load = async () => {
+    const { data, error } = await sb.rpc('staff_search', { p_q: $('#sq').value.trim() });
+    if (error) return $('#slist').innerHTML = `<p class="mute">${esc(errMsg(error))}</p>`;
+    $('#slist').innerHTML = (data || []).map(u => {
+      const lvl = roleLvl(u.role), canAct = u.id !== profile.id && lvl < me;
+      const bannedNow = u.banned_until && (String(u.banned_until).includes('infinity') || new Date(u.banned_until) > new Date());
+      const until = bannedNow ? (String(u.banned_until).includes('infinity') ? 'permanent' : 'până la ' + new Date(u.banned_until).toLocaleString('ro-RO', { dateStyle:'short', timeStyle:'short' })) : '';
+      return `<div class="srow ${bannedNow ? 'banned' : ''}" data-id="${u.id}" data-nick="${esc(u.nickname)}">
+        <img src="${AV(u.avatar)}" alt=""><div class="si"><a href="/jucator/${u.id}" data-link class="n">${nameHtml(u.nickname, null, u.role)}</a>
+        <small class="mute">PRS ${fmt(u.prs)} · PMJ ${fmt(u.total_points)} · ${fmt(u.games)} meciuri${bannedNow ? ` · <b style="color:#FF7A6B">⛔ suspendat ${until}</b>${u.ban_reason ? ' — ' + esc(u.ban_reason) : ''}` : ''}</small></div>
+        <div class="sa">${canAct ? `
+          <button class="btn sm" data-act="rename">✏️ Redenumește</button>
+          ${me >= 3 ? (bannedNow ? '<button class="btn sm primary" data-act="unban">✅ Ridică suspendarea</button>' : '<button class="btn sm" data-act="ban">⛔ Suspendă</button>') : ''}
+          ${me >= 4 ? `<select class="field rsel" data-act="role">${['', 'vip', 'helper', 'moderator', 'admin'].filter(r => roleLvl(r) < me).map(r => `<option value="${r}" ${(u.role || '') === r ? 'selected' : ''}>${r ? ROLES[r][1] + ' ' + ROLES[r][0] : 'Fără grad'}</option>`).join('')}</select>` : ''}` : ''}</div></div>`;
+    }).join('') || '<p class="mute">Niciun jucător găsit.</p>';
+    if (me >= 3) {
+      const { data: log } = await sb.from('staff_log').select('action,details,at,actor:profiles!staff_log_actor_fkey(nickname),target:profiles!staff_log_target_fkey(nickname)').order('at', { ascending: false }).limit(30);
+      const A = { rename:'a redenumit', ban:'a suspendat', unban:'a ridicat suspendarea pentru', role:'a schimbat gradul lui' };
+      $('#slog') && ($('#slog').innerHTML = (log || []).map(l => `<div><small class="mute">${new Date(l.at).toLocaleString('ro-RO', { dateStyle:'short', timeStyle:'short' })}</small> <b>${esc(l.actor?.nickname || '?')}</b> ${A[l.action] || l.action} <b>${esc(l.target?.nickname || '?')}</b>${l.details ? ' · ' + esc(l.details) : ''}</div>`).join('') || '<p class="mute">Nimic încă.</p>');
+    }
+  };
+  const act = async (fn, args, ok) => { const { error } = await sb.rpc(fn, args); if (error) return toast(errMsg(error)); toast(ok); load(); };
+  $('#slist').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'SELECT') return;
+    const row = b.closest('.srow'), id = row.dataset.id, nick = row.dataset.nick;
+    if (b.dataset.act === 'unban') return act('staff_unban', { p_target: id }, 'Suspendare ridicată ✓');
+    if (b.dataset.act === 'rename') {
+      modal(`<h2>Redenumește ${esc(nick)}</h2><input class="field" id="rn" maxlength="16" value="${esc(nick)}" style="width:100%;margin:10px 0"><div style="display:flex;gap:10px;justify-content:center"><button class="btn" id="rx">Renunț</button><button class="btn gold" id="rok">Salvează</button></div>`);
+      $('#rx').onclick = closeModal;
+      const v = $('#rn'); $('#rok').onclick = () => { const n = v.value; closeModal(); act('staff_rename', { p_target: id, p_nick: n }, 'Redenumit ✓'); };
+      return;
+    }
+    if (b.dataset.act === 'ban') {
+      const opts = [[1, '1 oră'], [24, '24 de ore'], [72, '3 zile'], [168, '7 zile']].concat(me >= 4 ? [[720, '30 de zile'], ['', 'Permanent']] : []);
+      modal(`<h2>Suspendă ${esc(nick)}</h2><p class="mute" style="margin:0 0 8px">Cât timp nu va putea intra în meciuri?</p>
+        <div class="fxpick" id="bh">${opts.map(([h, t], i) => `<button class="${i === 1 ? 'sel' : ''}" data-h="${h}">${t}</button>`).join('')}</div>
+        <input class="field" id="br" maxlength="120" placeholder="Motiv (opțional)" style="width:100%;margin:12px 0">
+        <div style="display:flex;gap:10px;justify-content:center"><button class="btn" id="bx">Renunț</button><button class="btn gold" id="bok">⛔ Suspendă</button></div>`);
+      let hours = 24;
+      $('#bh').onclick = e => { const x = e.target.closest('[data-h]'); if (!x) return; $('#bh').querySelectorAll('button').forEach(y => y.classList.toggle('sel', y === x)); hours = x.dataset.h === '' ? null : +x.dataset.h; };
+      $('#bx').onclick = closeModal;
+      $('#bok').onclick = () => { const r = $('#br').value; closeModal(); act('staff_ban', { p_target: id, p_hours: hours, p_reason: r }, 'Jucător suspendat ⛔'); };
+    }
+  });
+  $('#slist').addEventListener('change', e => {
+    const sel = e.target.closest('select[data-act="role"]'); if (!sel) return;
+    const id = sel.closest('.srow').dataset.id;
+    act('staff_set_role', { p_target: id, p_role: sel.value || null }, 'Grad schimbat ✓');
+  });
+  $('#sgo').onclick = load; $('#sq').onkeydown = e => { if (e.key === 'Enter') load(); };
+  load();
+}
+
 async function playerPage(id){
   app.innerHTML = '<div class="big-center" style="padding:60px"><div class="spin"></div></div>';
-  const { data: p, error } = await sb.from('profiles').select('id,nickname,avatar,banner,name_fx,total_points,games,wins,prs,mc_answered,mc_correct,mc_speed,num_answered,num_score').eq('id', id).maybeSingle();
+  const { data: p, error } = await sb.from('profiles').select('id,nickname,avatar,banner,name_fx,role,total_points,games,wins,prs,mc_answered,mc_correct,mc_speed,num_answered,num_score,banned_until').eq('id', id).maybeSingle();
   if (error || !p || !p.nickname) { app.innerHTML = '<div class="card" style="padding:40px;text-align:center"><h2>Jucătorul nu există</h2><a class="btn" href="/clasament" data-link>Înapoi la clasament</a></div>'; return; }
   const rk = rankOf(p.total_points);
   app.innerHTML = `
@@ -674,7 +758,7 @@ async function playerPage(id){
     <div class="prof-banner" ${p.banner ? `style="background-image:url(/img/banners/${esc(p.banner)}.webp)"` : ''}></div>
     <div class="prof-head">
       <img class="av" src="${AV(p.avatar)}" alt="">
-      <div class="who"><h1>${nameHtml(p.nickname, p.name_fx)}</h1>
+      <div class="who"><h1>${nameHtml(p.nickname, p.name_fx, p.role)}</h1>
         <div class="rankline"><img src="/img/ranks/${rk.img}.webp" alt=""><div><b>${rk.n}</b><div class="prog"><i style="width:${Math.max(3, rk.pct)}%"></i></div></div></div></div>
       <a class="btn sm" href="/clasament" data-link>← Clasament</a>
     </div>
