@@ -38,7 +38,8 @@ function validFor(s, i){
     const a = f.filter(r => adjMine(s, i, r)); return a.length ? a : f;
   }
   if (s.phase === 'battle-select') {
-    const enemy = RIDS.filter(r => s.owner[r] !== null && s.owner[r] !== i);
+    let enemy = RIDS.filter(r => s.owner[r] !== null && s.owner[r] !== i);
+    if (battleRound(s) === 0) enemy = enemy.filter(r => !s.castle[r]); // cetățile doar din runda 2
     const a = enemy.filter(r => adjMine(s, i, r)); return a.length ? a : enemy.filter(r => !s.castle[r]);
   }
   if (s.phase === 'conq-target') {
@@ -49,6 +50,7 @@ function validFor(s, i){
   }
   return [];
 }
+const battleRound = s => s.battle ? Math.floor((s.battle.turn || 0) / s.players.length) : 0;
 function actor(s){
   if (s.phase === 'expand-pick' || s.phase === 'tie-pick') return s.picks?.[0];
   if (s.phase === 'start-pick' || s.phase === 'conq-target') return s.conq?.order?.[s.conq.turn];
@@ -100,6 +102,16 @@ export function mountDaciada(ctx, gameId){
   poll();
 
   /* ---------- map ---------- */
+  const setH = (sel, html) => { const el = $(sel); if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
+  const FULL = [-20, -20, MAP.W + 40, MAP.H + 40];
+  R.vb = FULL.slice();
+  function nearestOwned(s, i, T){
+    const adj = T.nb.map(String).map(k => CELL[k]).filter(c => s.owner[c.id] === i);
+    const pool = adj.length ? adj : RIDS.map(k => CELL[k]).filter(c => s.owner[c.id] === i);
+    let best = null, bd = 1e18;
+    pool.forEach(c => { const d = (c.cx - T.cx) ** 2 + (c.cy - T.cy) ** 2; if (d < bd) { bd = d; best = c; } });
+    return best;
+  }
   function build(){
     const pats = COL.map((s,i) => [
       `<pattern id="dp0" width="34" height="20" patternUnits="userSpaceOnUse"><rect width="34" height="20" fill="${s.c}"/><path d="M0,14 L8.5,6 L17,14 L25.5,6 L34,14" fill="none" stroke="${s.d}" stroke-width="3" opacity=".55"/></pattern>`,
@@ -115,7 +127,7 @@ export function mountDaciada(ctx, gameId){
       <filter id="dsh" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000" flood-opacity=".6"/></filter></defs>
       <path d="${MAP.outline}" fill="#E9DFBC" stroke="#4A2E14" stroke-width="12" stroke-linejoin="round" filter="url(#dsh)"/>
       <g>${terr}</g>${borders}<path d="${MAP.outline}" fill="none" stroke="#4A2E14" stroke-width="7" stroke-linejoin="round" pointer-events="none"/>
-      <g id="dhl" pointer-events="none"></g>${labels}<g id="dmarks" pointer-events="none"></g><g id="darrow" pointer-events="none"></g><g id="dcaps" pointer-events="none"></g></svg>`;
+      <g id="dhl" pointer-events="none"></g>${labels}<g id="dmarks" pointer-events="none"></g><g id="darrow" pointer-events="none"></g><g id="dcaps" pointer-events="none"></g><g id="dfx" pointer-events="none"></g></svg>`;
     $('#dstage').querySelectorAll('.terr').forEach(el => el.addEventListener('click', () => clickTerr(el.dataset.id)));
     R.built = true;
   }
@@ -135,30 +147,62 @@ export function mountDaciada(ctx, gameId){
       g.style.display = s.castle?.[id] ? 'none' : '';
       g.querySelector('.tval').textContent = s.value?.[id] ?? 200;
     });
-    $('#dcaps').innerHTML = Object.entries(s.castle || {}).map(([rid, hp]) => {
+    const fx = s.phase === 'battle-fx' ? s.fx : null;
+    setH('#dcaps', Object.entries(s.castle || {}).map(([rid, hp]) => {
       const c = CELL[rid], o = s.owner[rid];
-      return `<g transform="translate(${c.cx},${c.cy})"><circle r="44" fill="url(#dgold)" stroke="#6B4310" stroke-width="3" filter="url(#dds)"/><circle r="35" fill="#3A2510"/><image href="${IMG('cetate-' + Math.max(1, Math.min(3, hp)))}" x="-34" y="-36" width="68" height="68" clip-path="url(#dcc)"/>
+      const hit = fx && fx.rid === rid && fx.type === 'crush';
+      return `<g transform="translate(${c.cx},${c.cy})"><g class="${hit ? 'cshake' : ''}"><circle r="44" fill="url(#dgold)" stroke="#6B4310" stroke-width="3" filter="url(#dds)"/><circle r="35" fill="#3A2510"/><image href="${IMG('cetate-' + Math.max(1, Math.min(3, hp)))}" x="-34" y="-36" width="68" height="68" clip-path="url(#dcc)"/>
         <g transform="translate(0,30)">${[0,1,2].map(k => `<circle cx="${(k-1)*13}" cy="0" r="5" fill="${k < hp ? '#FFD36B' : '#3A2510'}" stroke="#2A1606" stroke-width="2"/>`).join('')}</g>
-        <text y="-56" class="pname">${o !== null && o !== undefined ? name(o) : ''}</text><text y="64" class="tname">${c.n}</text></g>`;
-    }).join('');
+        <text y="-56" class="pname">${o !== null && o !== undefined ? name(o) : ''}</text><text y="64" class="tname">${c.n}</text></g></g>`;
+    }).join(''));
     let marks = '';
     if (s.conq && ['conq-target','ready','conq-q','conq-result'].includes(s.phase)) {
       Object.entries(s.conq.targets || {}).forEach(([i, rid]) => { if (!rid) return; const c = CELL[rid];
         marks += `<image href="${IMG(colOf(+i).blz)}" x="${c.cx-20}" y="${c.cy-58}" width="40" height="44"/>`; });
     }
-    $('#dmarks').innerHTML = marks;
+    setH('#dmarks', marks);
     let hl = '', ar = '';
     const b = s.battle;
-    if (b?.target != null && ['ready','battle-q','battle-result'].includes(s.phase)) {
-      const T = CELL[b.target];
-      hl = `<path d="${T.d}" fill="#fff" opacity=".2"/><path d="${T.d}" fill="none" stroke="#FFF4C8" stroke-width="7" stroke-linejoin="round" class="pulse"/>`;
-      const from = T.nb.map(String).map(i => CELL[i]).find(c => s.owner[c.id] === b.attacker);
-      if (from) {
-        const ax = from.cx, ay = from.cy - 30, bx = T.cx, by = T.cy - 36, mx = (ax+bx)/2, my = (ay+by)/2 - 60, p = `M${ax},${ay} Q${mx},${my} ${bx},${by}`;
-        ar = `<path d="${p}" fill="none" stroke="#3A1008" stroke-width="22" stroke-linecap="round"/><path d="${p}" fill="none" stroke="${colOf(b.attacker).c}" stroke-width="14" stroke-linecap="round"/><path d="${p}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 14" opacity=".8" class="march"/><image href="${IMG('sabii')}" x="${bx-40}" y="${by-36}" width="80" height="76"/>`;
+    if (s.phase === 'battle-select' && b && actor(s) !== R.me) {
+      // ceilalți văd ce ținuturi poate ataca jucătorul care e la rând
+      const col = colOf(b.attacker).c;
+      hl = validFor(s, b.attacker).map(r => `<path d="${CELL[r].d}" fill="${col}" fill-opacity=".18" stroke="${col}" stroke-width="5" stroke-dasharray="14 9" stroke-linejoin="round" class="cand"/>`).join('');
+    }
+    if (b?.target != null && ['battle-aim','ready','battle-q','battle-result','duel-q','battle-fx'].includes(s.phase)) {
+      const T = CELL[b.target], col = colOf(b.attacker).c, aim = s.phase === 'battle-aim';
+      hl += `<path d="${T.d}" fill="${col}" fill-opacity="${aim ? .35 : .2}" class="${aim ? 'tflash' : ''}"/><path d="${T.d}" fill="none" stroke="#FFF4C8" stroke-width="7" stroke-linejoin="round" class="pulse"/>`;
+      const from = nearestOwned(s, b.attacker, T);
+      if (from && s.phase !== 'battle-fx') {
+        const ax = from.cx, ay = from.cy - 30, bx = T.cx, by = T.cy - 36, mx = (ax+bx)/2, my = (ay+by)/2 - 70, p = `M${ax},${ay} Q${mx},${my} ${bx},${by}`;
+        ar = `<g class="${aim ? 'aim' : ''}"><path d="${p}" pathLength="1" class="ab" fill="none" stroke="#3A1008" stroke-width="22" stroke-linecap="round"/><path d="${p}" pathLength="1" class="ab" fill="none" stroke="${col}" stroke-width="14" stroke-linecap="round"/><path d="${p}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 14" opacity=".8" class="march am"/><g transform="translate(${bx},${by})"><g class="sw"><image href="${IMG('sabii')}" x="-40" y="-38" width="80" height="76"/></g></g></g>`;
       }
     }
-    $('#dhl').innerHTML = hl; $('#darrow').innerHTML = ar;
+    setH('#dhl', hl); setH('#darrow', ar);
+    // animația de după duel, pe hartă
+    let fxh = '';
+    if (fx) {
+      const c = CELL[fx.rid], col = colOf(fx.by).c;
+      const txt = (t, sub) => `<g transform="translate(${c.cx},${c.cy - 70})"><g class="fxt"><text class="fxtxt">${t}</text>${sub ? `<text y="30" class="fxsub">${sub}</text>` : ''}</g></g>`;
+      if (fx.type === 'crush') {
+        const k = fx.hp, dx = (k - 1) * 13;
+        const shards = Array.from({ length: 8 }, (_, n) => { const a = n / 8 * Math.PI * 2; return `<rect x="-3" y="-3" width="6" height="6" fill="${n % 2 ? '#FFD36B' : '#8A5A20'}" class="shard" style="--x:${Math.round(Math.cos(a) * 46)}px;--y:${Math.round(Math.sin(a) * 46 - 10)}px"/>`; }).join('');
+        fxh = `<g transform="translate(${c.cx},${c.cy})"><image href="${IMG('cetate-' + Math.min(3, k + 1))}" x="-34" y="-36" width="68" height="68" clip-path="url(#dcc)" class="oldimg"/>
+          <g transform="translate(${dx},30)"><circle r="5" fill="#FFD36B" stroke="#2A1606" stroke-width="2" class="dotbrk"/>${shards}</g></g>
+          ${txt('💥 Turn dărâmat!', k > 0 ? `Mai ${k === 1 ? 'rămâne 1 turn' : `rămân ${k} turnuri`}` : '')}`;
+      } else if (fx.type === 'fall') {
+        fxh = (fx.taken || []).map((r, n) => `<path d="${CELL[r].d}" fill="${col}" class="takeflash" style="animation-delay:${.35 + n * .12}s"/>`).join('') +
+          `<g transform="translate(${c.cx},${c.cy})"><g class="fallc"><circle r="44" fill="url(#dgold)" stroke="#6B4310" stroke-width="3"/><image href="${IMG('cetate-1')}" x="-34" y="-36" width="68" height="68" clip-path="url(#dcc)"/></g><g class="ruin"><image href="${IMG('turn-distrus')}" x="-40" y="-44" width="80" height="80"/></g></g>` +
+          txt('🏰 Cetatea a căzut!', `${name(fx.by)} ia ${(fx.taken || []).length} ținuturi`);
+      } else if (fx.type === 'capture') {
+        fxh = `<path d="${c.d}" fill="${col}" class="capflash"/><g transform="translate(${c.cx},${c.cy - 10})"><g class="popin"><image href="${IMG(colOf(fx.by).blz)}" x="-26" y="-30" width="52" height="58"/></g></g>` + txt('⚔️ Cucerit!', name(fx.by));
+      } else if (fx.type === 'defend') {
+        fxh = `<path d="${c.d}" fill="#9BF5C2" class="capflash"/><g transform="translate(${c.cx},${c.cy - 10})"><g class="popin"><image href="${IMG('scut')}" x="-32" y="-34" width="64" height="68"/></g></g>` + txt('🛡️ Apărat! +100', name(fx.by));
+      }
+      const key = 'fx' + fx.seq + fx.rid + fx.type + R.st.timer?.seq;
+      if (R.fxkey !== key) { R.fxkey = key; ({ crush: sfx.fifty, fall: sfx.fifty, capture: sfx.correct, defend: sfx.join })[fx.type]?.(); }
+    }
+    setH('#dfx', fxh);
+    if (s.phase === 'battle-aim' && R.aimkey !== s.timer?.seq) { R.aimkey = s.timer?.seq; sfx.lock(); }
     (s.events || []).forEach(ev => { if (R.evs.has(ev.id)) return; const fresh = R.evs.size > 0 || s.status === 'playing'; R.evs.add(ev.id);
       if (!fresh) return;
       const el = document.querySelector(`.terr[data-id="${ev.rid}"]`);
@@ -169,17 +213,19 @@ export function mountDaciada(ctx, gameId){
   /* ---------- plates, banner ---------- */
   function plates(){
     const s = R.st, act = actor(s);
-    $('#dplates').innerHTML = s.players.map((p, i) => {
+    const fx = s.phase === 'battle-fx' ? s.fx : null;
+    setH('#dplates', s.players.map((p, i) => {
       const capRid = s.capital?.[i], hp = capRid ? (s.castle?.[capRid] || 0) : 0, lands = ownedBy(s, i).length;
-      const on = act === i || (['battle-q','battle-result'].includes(s.phase) && (s.battle?.attacker === i || s.battle?.defender === i));
-      const tw = [0,1,2].map(k => `<img src="${IMG(k < hp ? 'cetate-3' : 'turn-distrus')}" class="${k < hp ? '' : 'dead'}">`).join('');
+      const brk = fx && fx.def === i && (fx.type === 'crush' || fx.type === 'fall') ? fx.hp : -1;
+      const on = act === i || (['battle-aim','battle-q','duel-q','battle-result','battle-fx'].includes(s.phase) && (s.battle?.attacker === i || s.battle?.defender === i));
+      const tw = [0,1,2].map(k => `<img src="${IMG(k < hp ? 'cetate-3' : 'turn-distrus')}" class="${k < hp ? '' : 'dead'} ${k === brk ? 'brk' : ''}">`).join('');
       const out = s.status === 'playing' && s.battle && !lands;
       return `<div class="dplate ${on ? 'act' : ''} ${out ? 'out' : ''}" style="--c:${colOf(i).c}">
         <div class="dpav"><img class="blz" src="${IMG(colOf(i).blz)}"><img class="av" src="${AV(p.avatar)}"></div>
         <div class="dpi"><div class="dpn">${esc(p.name)}${i === R.me ? '<span class="you">TU</span>' : ''}${p.bot ? '<span class="tag">BOT</span>' : ''}</div>
         <div class="dpc">${colOf(i).clan}</div><div class="dps"><b>${fmt(s.scores?.[i] || 0)}</b> puncte · ${lands} ${lands === 1 ? 'ținut' : 'ținuturi'}</div></div>
-        <div class="dtw">${tw}</div></div>`;
-    }).join('');
+        <div class="dtw ${brk >= 0 ? 'hit' : ''}">${tw}</div></div>`;
+    }).join(''));
     $('#dlog').innerHTML = (s.log || []).slice(0, 3).map((m, i) => `<div class="${i === 0 ? 'new' : ''}">${esc(m)}</div>`).join('');
     let rd = '';
     if (s.status === 'playing') {
@@ -204,7 +250,9 @@ export function mountDaciada(ctx, gameId){
       case 'conq-q': return 'Răspunde corect ca să primești ținutul ales!';
       case 'tie-banner': case 'tie-q': return 'Departajare: cel mai apropiat număr ia un ținut';
       case 'tie-pick': return me ? 'Ai câștigat departajarea — alege un ținut!' : `${name(a)} alege un ținut`;
-      case 'battle-select': return me ? 'Alege un ținut de atacat!' : `${name(a)} alege pe cine atacă`;
+      case 'battle-select': return me ? (battleRound(s) === 0 ? 'Alege un ținut de atacat! (cetățile se pot ataca din runda 2)' : 'Alege un ținut de atacat!') : `${name(a)} alege pe cine atacă…`;
+      case 'battle-aim': return `⚔️ ${name(s.battle.attacker)} atacă ${CELL[s.battle.target].n}${s.castle?.[s.battle.target] ? ' — cetatea lui ' + name(s.battle.defender) + '!' : '!'}`;
+      case 'battle-fx': return s.fx?.type === 'defend' ? `🛡️ ${name(s.fx.by)} a apărat ${CELL[s.fx.rid].n}` : s.fx?.type === 'crush' ? `💥 Turn dărâmat la ${CELL[s.fx.rid].n}!` : s.fx?.type === 'fall' ? '🏰 Cetatea a căzut!' : `⚔️ ${name(s.fx?.by)} a cucerit ${CELL[s.fx?.rid]?.n || ''}`;
       case 'battle-q': return `Duel · ${name(s.battle.attacker)} contra ${name(s.battle.defender)}`;
       case 'battle-result': return 'Rezultatul duelului';
       case 'finished': return 'Bătălia pentru Dacia s-a încheiat';
@@ -362,8 +410,21 @@ export function mountDaciada(ctx, gameId){
     const s = R.st, k = s.phase + (s.timer?.seq || 0);
     if (k !== R.akey) { R.akey = k; if (actor(s) === R.me && s.status === 'playing') sfx.go(); }
   }
+  function camera(s){
+    const svg = document.querySelector('.dac-map'); if (!svg) return;
+    let goal = FULL;
+    const rid = s.phase === 'battle-fx' ? s.fx?.rid : s.phase === 'battle-aim' ? s.battle?.target : null;
+    if (rid != null && CELL[rid]) {
+      const c = CELL[rid], w = FULL[2] * .62, h = FULL[3] * .62;
+      goal = [Math.max(FULL[0], Math.min(FULL[0] + FULL[2] - w, c.cx - w / 2)), Math.max(FULL[1], Math.min(FULL[1] + FULL[3] - h, c.cy - h / 2)), w, h];
+    }
+    let moved = false;
+    R.vb = R.vb.map((v, k) => { const n = v + (goal[k] - v) * .07; if (Math.abs(n - goal[k]) > .3) moved = true; return Math.abs(n - goal[k]) > .3 ? n : goal[k]; });
+    if (moved || R.vbset !== R.vb.join()) { R.vbset = R.vb.join(); svg.setAttribute('viewBox', R.vb.map(v => v.toFixed(1)).join(' ')); }
+  }
   function tick(){
     const s = R.st; if (!s) return;
+    camera(s);
     let left = null, total = 1;
     if (s.status === 'lobby' && s.kind === 'public' && s.start_at) left = (s.start_at - now()) / 1000;
     else if (s.status === 'playing' && s.deadline) { left = (s.deadline - now()) / 1000; total = (s.timer?.ms || 1) / 1000; }

@@ -424,3 +424,40 @@ body.dacia::-webkit-scrollbar,html:has(body.dacia)::-webkit-scrollbar{display:no
 #dcount.pop{animation:cdpop .45s ease-out}
 @keyframes cdpop{from{transform:scale(1.25);opacity:.4}to{transform:none;opacity:1}}
 .dready p{margin:6px 0 0;font-weight:700;opacity:.85}
+/* Daciada — animații atac / turnuri */
+.dac-map g,.dac-map image,.dac-map circle,.dac-map rect,.dac-map path{transform-box:fill-box;transform-origin:center}
+.dac-map .cand{animation:cand 1.2s ease-in-out infinite}
+@keyframes cand{50%{fill-opacity:.32;stroke-opacity:.6}}
+.dac-map .aim .ab{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.1s cubic-bezier(.5,0,.2,1) forwards}
+.dac-map .aim .am{opacity:0;animation:fadein2 .3s 1.1s forwards}
+.dac-map .aim .sw{opacity:0;animation:stamp .5s 1.05s cubic-bezier(.2,1.6,.4,1) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes fadein2{to{opacity:.8}}
+@keyframes stamp{from{opacity:0;transform:scale(2.4) rotate(-20deg)}to{opacity:1;transform:none}}
+.dac-map .tflash{animation:tflash .55s ease-in-out infinite alternate}
+@keyframes tflash{from{fill-opacity:.15}to{fill-opacity:.5}}
+.dac-map .cshake{animation:cshake .5s .5s ease-in-out 3}
+@keyframes cshake{20%{transform:translate(-5px,2px) rotate(-3deg)}40%{transform:translate(5px,-2px) rotate(3deg)}60%{transform:translate(-4px,1px)}80%{transform:translate(3px,-1px)}}
+.dac-map .oldimg{animation:oldimg .9s .55s forwards}
+@keyframes oldimg{40%{opacity:1;filter:brightness(2.2)}to{opacity:0}}
+.dac-map .dotbrk{animation:dotbrk .9s .55s forwards}
+@keyframes dotbrk{30%{transform:scale(2.2);fill:#FF5A3C}to{transform:scale(.2);fill:#3A2510;opacity:0}}
+.dac-map .shard{opacity:0;animation:shard 1s .75s ease-out forwards}
+@keyframes shard{0%{opacity:1;transform:none}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(200deg)}}
+.dac-map .fxt{animation:fxt 2.6s ease-out forwards}
+@keyframes fxt{0%{opacity:0;transform:translateY(16px) scale(.7)}15%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
+.dac-map .fxtxt{font-family:var(--display);font-weight:900;font-size:34px;text-anchor:middle;fill:#FFE7A6;paint-order:stroke;stroke:#2A1606;stroke-width:8px}
+.dac-map .fxsub{font-family:var(--display);font-weight:800;font-size:19px;text-anchor:middle;fill:#FFF7E2;paint-order:stroke;stroke:#2A1606;stroke-width:6px}
+.dac-map .fallc{animation:fallc 1.1s .4s ease-in forwards}
+@keyframes fallc{30%{transform:rotate(-6deg) scale(1.08)}100%{transform:translateY(30px) scale(.4) rotate(12deg);opacity:0}}
+.dac-map .ruin{opacity:0;animation:popin .6s 1.3s cubic-bezier(.2,1.5,.4,1) forwards}
+.dac-map .takeflash{opacity:0;animation:takeflash 1s ease-out forwards}
+@keyframes takeflash{40%{opacity:.85}100%{opacity:0}}
+.dac-map .capflash{opacity:0;animation:capflash 1.4s ease-out 2}
+@keyframes capflash{30%{opacity:.7}100%{opacity:0}}
+.dac-map .popin{animation:popin .6s .2s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes popin{from{opacity:0;transform:scale(.2)}to{opacity:1;transform:none}}
+.dtw.hit{animation:cshake .45s .4s 3}
+.dtw img.brk{animation:twbrk 1.2s .5s both}
+@keyframes twbrk{0%{filter:none;transform:none}35%{filter:brightness(2.5) sepia(1) hue-rotate(-30deg);transform:scale(1.5)}100%{filter:grayscale(1) brightness(.5);transform:none}}
+@media (prefers-reduced-motion:reduce){.dac-map *,.dtw,.dtw img{animation-duration:.01s!important;animation-delay:0s!important}}

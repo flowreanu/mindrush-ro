@@ -48,6 +48,8 @@ export const PICK_MS = 12000;
 export const TARGET_MS = 15000;
 export const ATTACK_MS = 15000;
 export const RESULT_MS = 5000;
+export const AIM_MS = 2600;
+export const FX_MS = 2800;
 export const READY_MS = 3600; // numărătoarea 3-2-1 dinaintea fiecărei întrebări
 export const BANNER_MS = 2600;
 export const BATTLE_ROUNDS = 3;
@@ -137,8 +139,11 @@ export function validPicks(s, i) {
   return adjacent.length ? adjacent : free;
 }
 // Ținte de atac (Blitzkrieg): vecine; capitala DOAR dacă e vecină
+export const battleRound = (s) => (s.battle ? Math.floor((s.battle.turn || 0) / s.players.length) : 0);
 export function validTargets(s, i) {
-  const enemy = REGION_IDS.filter((r) => s.owner[r] !== null && s.owner[r] !== i);
+  let enemy = REGION_IDS.filter((r) => s.owner[r] !== null && s.owner[r] !== i);
+  // în prima rundă de atac cetățile (capitalele) nu pot fi atacate
+  if (battleRound(s) === 0) enemy = enemy.filter((r) => !isCapital(s, r));
   const adjacent = enemy.filter((r) => adjacentToMine(s, i, r));
   if (adjacent.length) return adjacent;
   return enemy.filter((r) => !isCapital(s, r));
@@ -285,7 +290,10 @@ function doAttack(s, rid, now) {
   b.target = rid;
   b.defender = s.owner[rid];
   log(s, `${name(s, b.attacker)} atacă ${REGIONS[rid].name}${isCapital(s, rid) ? ' (cetatea!)' : ''}!`);
-  newQuestion(s, 'battle-q', Q_MS, now);
+  // întâi animația pe hartă (săgeata spre ținut), abia apoi întrebarea
+  s.phase = 'battle-aim';
+  s.q = null; s.answers = {}; s.result = null;
+  setTimer(s, AIM_MS, now);
 }
 
 function attackerWins(s, note = '') {
@@ -295,11 +303,13 @@ function attackerWins(s, note = '') {
     if (s.castle[b.target] > 0) {
       event(s, 'crush', b.target, b.attacker);
       b.next = 'assault';
+      s.fx = { type: 'crush', rid: b.target, by: b.attacker, def: b.defender, hp: s.castle[b.target] };
       return { outcome: 'hit', text: `💥 ${name(s, b.attacker)} a zdrobit un turn! Mai rămân ${s.castle[b.target]}. Asaltul continuă!` + note };
     }
     delete s.castle[b.target];
     const def = b.defender;
     const taken = ownedBy(s, def);
+    s.fx = { type: 'fall', rid: b.target, by: b.attacker, def, hp: 0, taken: [...taken] };
     taken.forEach((r) => { s.owner[r] = b.attacker; s.value[r] = VALUE_WAR; event(s, 'capture', r, b.attacker); });
     event(s, 'crush', b.target, b.attacker);
     delete s.capital[def];
@@ -313,6 +323,7 @@ function attackerWins(s, note = '') {
   s.owner[b.target] = b.attacker;
   s.value[b.target] = VALUE_WAR;
   event(s, 'capture', b.target, b.attacker);
+  s.fx = { type: 'capture', rid: b.target, by: b.attacker, def: b.defender };
   return { outcome: 'captured', text: `${name(s, b.attacker)} a cucerit ${REGIONS[b.target].name}!` + note };
 }
 function defenderWins(s, note = '') {
@@ -320,9 +331,11 @@ function defenderWins(s, note = '') {
   s.bonus = s.bonus || [0, 0, 0];
   s.bonus[b.defender] = (s.bonus[b.defender] || 0) + DEFEND_BONUS;
   event(s, 'defend', b.target, b.defender);
+  s.fx = { type: 'defend', rid: b.target, by: b.defender, att: b.attacker, castle: isCapital(s, b.target) };
   return { outcome: 'defended', text: `🛡️ ${name(s, b.defender)} a respins atacul asupra ${REGIONS[b.target].short} și primește +${DEFEND_BONUS} puncte.` + note };
 }
 function battleResult(s, r, now) {
+  if (!r.outcome || r.outcome === 'tie' || r.outcome === 'none') s.fx = null;
   log(s, r.text);
   s.result = { outcome: r.outcome, kind: s.q.kind, correctAnswer: s.q.answer, answers: s.answers, ranking: r.ranking, text: r.text };
   computeScores(s);
@@ -642,7 +655,16 @@ export function tick(state, now = Date.now()) {
     case 'battle-select':
       doAttack(s, rand(validTargets(s, s.battle.attacker)), now);
       break;
+    case 'battle-aim':
+      newQuestion(s, 'battle-q', Q_MS, now);
+      break;
     case 'battle-result':
+      // după rezultat: fereastra se închide și vedem pe hartă ce s-a întâmplat (turn dărâmat, cucerire, apărare)
+      if (s.fx) { s.fx.seq = (s.fx.seq || 0) + 1; s.phase = 'battle-fx'; setTimer(s, FX_MS, now); }
+      else afterBattleResult(s, now);
+      break;
+    case 'battle-fx':
+      s.fx = null;
       afterBattleResult(s, now);
       break;
     case 'start-pick': {
@@ -696,7 +718,7 @@ export function botAction(s, i) {
     return { delay, move: { type: 'answer', qid: s.q.id, c, t: Math.round(delay) } };
   }
   if (!actors(s).includes(i)) return null;
-  if (s.phase === 'battle-select') return { delay: 1800, move: { type: 'attack', region: rand(validTargets(s, i)) } };
+  if (s.phase === 'battle-select') return { delay: 2600 + Math.random() * 1600, move: { type: 'attack', region: rand(validTargets(s, i)) } };
   if (s.phase === 'conq-target') return { delay: 1500 + Math.random() * 1500, move: { type: 'target', region: rand(validConquestTargets(s, i)) } };
   return { delay: 1500, move: { type: 'pick', region: rand(validPicks(s, i)) } };
 }
