@@ -106,20 +106,25 @@ export function startParticles(){
   const g = c.getContext('2d'); let W, H, P = [];
   const size = () => { W = c.width = innerWidth; H = c.height = innerHeight; };
   size(); addEventListener('resize', size);
-  const N = Math.min(70, Math.round(innerWidth / 22));
+  const N = Math.min(innerWidth < 760 ? 26 : 60, Math.round(innerWidth / 22));
+  const sprite = col => { const o = document.createElement('canvas'); o.width = o.height = 24; const x = o.getContext('2d'), gr = x.createRadialGradient(12, 12, 0, 12, 12, 12);
+    gr.addColorStop(0, col); gr.addColorStop(.35, col.replace('1)', '.55)')); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 24, 24); return o; };
+  const SG = sprite('rgba(255,200,80,1)'), SV = sprite('rgba(183,156,255,1)');
   for (let i = 0; i < N; i++) P.push({ x: Math.random()*W, y: Math.random()*H, r: Math.random()*2+.4, v: Math.random()*.35+.08, a: Math.random()*Math.PI*2, gold: Math.random() < .35 });
+  let cleared = false;
   (function loop(){
+    requestAnimationFrame(loop);
+    // în meci (arenă / Daciada) sau cu tab-ul ascuns nu mai desenăm nimic — telefonul are nevoie de putere pentru joc
+    const paused = document.hidden || document.body.classList.contains('dacia') || document.body.classList.contains('arena');
+    if (paused) { if (!cleared) { g.clearRect(0,0,W,H); cleared = true; } return; }
+    cleared = false;
     g.clearRect(0,0,W,H);
     for (const p of P) {
       p.y -= p.v; p.a += .02; p.x += Math.sin(p.a) * .25;
       if (p.y < -10) { p.y = H + 10; p.x = Math.random()*W; }
-      const al = .35 + Math.sin(p.a*2) * .25;
-      g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7);
-      g.fillStyle = p.gold ? `rgba(255,200,80,${al})` : `rgba(183,156,255,${al})`;
-      g.shadowBlur = 8; g.shadowColor = p.gold ? '#FFC23D' : '#8B5CF6';
-      g.fill();
+      g.globalAlpha = .35 + Math.sin(p.a*2) * .25;
+      const sz = p.r * 6; g.drawImage(p.gold ? SG : SV, p.x - sz/2, p.y - sz/2, sz, sz);
     }
-    requestAnimationFrame(loop);
   })();
 }
 
@@ -143,7 +148,7 @@ function run(){
       if (p.life <= 0 || p.y > c.height + 30) { P.splice(i,1); continue; }
       g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.globalAlpha = Math.min(1, p.life / 30);
       g.fillStyle = p.col;
-      if (p.spark) { g.beginPath(); g.arc(0,0,p.s/2,0,7); g.shadowBlur = 12; g.shadowColor = p.col; g.fill(); }
+      if (p.spark) { g.globalAlpha *= .9; g.beginPath(); g.arc(0,0,p.s/2,0,7); g.fill(); g.globalAlpha *= .35; g.beginPath(); g.arc(0,0,p.s,0,7); g.fill(); }
       else g.fillRect(-p.s/2, -p.s/4, p.s, p.s/2);
       g.restore();
     }
@@ -151,6 +156,7 @@ function run(){
   })();
 }
 export function confetti(n = 160){
+  if (innerWidth < 760) n = Math.round(n * .55);
   if (reduce) return; const L = confettiLayer();
   for (let i = 0; i < n; i++) {
     const left = i % 2 === 0;

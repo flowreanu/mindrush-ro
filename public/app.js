@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { sfx, ambient, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=9';
-import { victory, countPop, revealWords, answerFx } from '/cine.js?v=1';
+import { victory, countPop, revealWords, answerFx } from '/cine.js?v=2';
 import { mountDaciada, dacCall, MODES as DMODES } from '/daciada.js?v=9';
 
 const sb = createClient('https://cbtlgfaksrgshwlarcaq.supabase.co', 'sb_publishable_9z7bGOz4dGyhFS3PZqErqw_xDOs3x5T');
@@ -155,7 +155,7 @@ document.addEventListener('click', e => {
 });
 window.addEventListener('popstate', route);
 // dacă site-ul a fost actualizat între timp, reîncărcăm pagina (altfel rămâne codul vechi în tab)
-const BUILD = '1797461726';
+const BUILD = '1797463572';
 async function checkBuild(){ try { const b = (await (await fetch('/build.txt', { cache: 'no-store' })).text()).trim(); if (b && /^\d+$/.test(b) && b !== BUILD) location.reload(); } catch {} }
 setInterval(checkBuild, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
 function setNav(k){ document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === k)); }

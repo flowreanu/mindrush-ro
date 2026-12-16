@@ -3,6 +3,7 @@
 import { sfx } from '/fx.js?v=9';
 
 const IMG = n => `/img/cine/${n}.webp`;
+const mobile = () => window.matchMedia?.('(max-width: 760px), (pointer: coarse)').matches;
 const reduce = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
@@ -14,6 +15,8 @@ function root(){
 
 // obiect 3D cu grosime reală: straturi suprapuse în adâncime + față + spate + luciu mascat pe formă
 export function obj3d(src, { size = 300, depth = 16, step = 1.1, cls = '' } = {}){
+  // pe telefon: mai puține straturi, aceeași grosime vizuală
+  if (mobile()) { step = step * depth / 6; depth = 6; }
   let edge = '';
   for (let i = 1; i <= depth; i++) edge += `<img class="o3-e" src="${src}" alt="" style="transform:translateZ(${(-i * step).toFixed(1)}px)">`;
   return `<div class="o3 ${cls}" style="--s:${size}px"><div class="o3-r">
@@ -26,10 +29,13 @@ export function obj3d(src, { size = 300, depth = 16, step = 1.1, cls = '' } = {}
 
 // particule pe canvas: scântei, praf de aur, jar
 function particles(cv, kind, ms){
-  const ctx = cv.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const ctx = cv.getContext('2d'), dpr = Math.min(mobile() ? 1.25 : 1.75, window.devicePixelRatio || 1), lim = mobile() ? 55 : 120, burstN = mobile() ? 40 : 80;
   const W = cv.width = cv.clientWidth * dpr, H = cv.height = cv.clientHeight * dpr;
   const P = [], cx = W / 2, cy = H * .46;
   const pal = { sparks: ['#FFF3C4','#FFC23D','#FF8A3D'], gold: ['#FFF6D0','#FFD36B','#E0A12A'], blue: ['#E6F6FF','#7FD4FF','#3A8BFF'], red: ['#FFE0D0','#FF7A4D','#FF3D2A'], green: ['#E8FFE8','#7DFFA0','#2EE27A'] }[kind] || ['#fff'];
+  // un sprite cu strălucire, desenat o singură dată (shadowBlur pe fiecare particulă e foarte scump pe telefon)
+  const spr = {}; pal.forEach(c => { const o = document.createElement('canvas'); o.width = o.height = 32; const g = o.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, '#fff'); gr.addColorStop(.25, c); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); spr[c] = o; });
   const add = (burst) => {
     const a = Math.random() * Math.PI * 2, sp = (burst ? 6 + Math.random() * 14 : .6 + Math.random() * 1.6) * dpr;
     P.push({ x: burst ? cx : Math.random() * W, y: burst ? cy : H + 10, vx: burst ? Math.cos(a) * sp : (Math.random() - .5) * .6 * dpr,
@@ -39,15 +45,15 @@ function particles(cv, kind, ms){
   const start = performance.now(); let boomed = false;
   (function loop(t){
     const el = t - start; if (el > ms || !cv.isConnected) return;
-    if (!boomed && el > (cv.dataset.boom || 0)) { boomed = true; for (let i = 0; i < 90; i++) add(true); }
-    if (P.length < 160 && Math.random() < .7) add(false);
+    if (!boomed && el > (cv.dataset.boom || 0)) { boomed = true; for (let i = 0; i < burstN; i++) add(true); }
+    if (P.length < lim && Math.random() < .6) add(false);
     ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter';
     for (let i = P.length - 1; i >= 0; i--) {
       const p = P[i]; p.life++; p.x += p.vx; p.y += p.vy;
       if (p.burst) { p.vx *= .95; p.vy = p.vy * .95 + .25 * dpr; } else p.x += Math.sin((p.life + i) * .05) * .3 * dpr;
       const k = 1 - p.life / p.max; if (k <= 0) { P.splice(i, 1); continue; }
-      ctx.globalAlpha = Math.min(1, k * 1.4); ctx.fillStyle = p.c; ctx.shadowColor = p.c; ctx.shadowBlur = 10 * dpr;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (p.burst ? k + .3 : 1), 0, 7); ctx.fill();
+      ctx.globalAlpha = Math.min(1, k * 1.4); const sz = p.r * 4.5 * (p.burst ? k + .3 : 1);
+      ctx.drawImage(spr[p.c], p.x - sz / 2, p.y - sz / 2, sz, sz);
     }
     requestAnimationFrame(loop);
   })(start);

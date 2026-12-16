@@ -1,6 +1,6 @@
 import { MAP } from '/daciada-map.js?v=1';
 import { ambient } from '/fx.js?v=9';
-import { shieldDefend, captureFx, victory, vsPanel, countPop, answerFx, x3d, vignette as vignette_ } from '/cine.js?v=1';
+import { victory, vsPanel, countPop, answerFx, x3d, vignette as vignette_ } from '/cine.js?v=2';
 
 export const FN = 'https://cbtlgfaksrgshwlarcaq.supabase.co/functions/v1/daciada';
 const KEY = 'sb_publishable_9z7bGOz4dGyhFS3PZqErqw_xDOs3x5T';
@@ -77,7 +77,7 @@ export function mountDaciada(ctx, gameId){
     <div class="dac-log" id="dlog"></div>
     <div class="dac-modal hidden" id="dmodal"></div>
     <div class="dac-flash hidden" id="dflash"></div>
-    <div class="dac-siege" id="dsiege"></div>
+
   </div>`;
   const R = { st:null, me:-1, off:0, best:1e9, alive:true, busy:false, built:false, mkey:'', bseq:0, lastSec:null, evs:new Set(), akey:'' };
   const now = () => Date.now() + R.off;
@@ -107,7 +107,6 @@ export function mountDaciada(ctx, gameId){
   /* ---------- map ---------- */
   const setH = (sel, html) => { const el = $(sel); if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
   const FULL = [-20, -20, MAP.W + 40, MAP.H + 40];
-  R.vb = FULL.slice();
   function nearestOwned(s, i, T){
     const adj = T.nb.map(String).map(k => CELL[k]).filter(c => s.owner[c.id] === i);
     const pool = adj.length ? adj : RIDS.map(k => CELL[k]).filter(c => s.owner[c.id] === i);
@@ -123,14 +122,14 @@ export function mountDaciada(ctx, gameId){
     const terr = MAP.cells.map(c => `<path class="terr" data-id="${c.id}" d="${c.d}"/>`).join('');
     const borders = MAP.cells.map(c => `<path d="${c.d}" fill="none" stroke="#4A2E14" stroke-width="4.5" stroke-linejoin="round" pointer-events="none"/>`).join('');
     const labels = MAP.cells.map(c => `<g class="lbl" data-l="${c.id}" pointer-events="none"><text x="${c.cx}" y="${c.cy}" class="tname">${c.n}</text><g transform="translate(${c.cx},${c.cy+18})"><rect x="-19" y="-10" width="38" height="20" rx="10" fill="#F4E9C8" stroke="#4A2E14" stroke-width="2"/><text y="4.5" class="tval"></text></g></g>`).join('');
-    $('#dstage').innerHTML = `<svg class="dac-map" viewBox="-20 -20 ${MAP.W+40} ${MAP.H+40}"><defs>${pats}
+    $('#dstage').innerHTML = `<div class="dac-shake"><div class="dac-cam"><svg class="dac-map" viewBox="-20 -20 ${MAP.W+40} ${MAP.H+40}"><defs>${pats}
       <linearGradient id="dgold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE7A0"/><stop offset=".5" stop-color="#E0A93A"/><stop offset="1" stop-color="#9A6316"/></linearGradient>
       <clipPath id="dcc"><circle r="34"/></clipPath>
       <filter id="dds" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-opacity=".45"/></filter>
       <filter id="dsh" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000" flood-opacity=".6"/></filter></defs>
       <path d="${MAP.outline}" fill="#E9DFBC" stroke="#4A2E14" stroke-width="12" stroke-linejoin="round" filter="url(#dsh)"/>
       <g>${terr}</g>${borders}<path d="${MAP.outline}" fill="none" stroke="#4A2E14" stroke-width="7" stroke-linejoin="round" pointer-events="none"/>
-      <g id="dhl" pointer-events="none"></g>${labels}<g id="dmarks" pointer-events="none"></g><g id="darrow" pointer-events="none"></g><g id="dcaps" pointer-events="none"></g><g id="dfx" pointer-events="none"></g></svg>`;
+      <g id="dhl" pointer-events="none"></g>${labels}<g id="dmarks" pointer-events="none"></g><g id="darrow" pointer-events="none"></g><g id="dcaps" pointer-events="none"></g><g id="dfx" pointer-events="none"></g></svg><div class="dac-fxl" id="dfxl"></div></div><div class="dac-lbl" id="dlbl"></div></div>`;
     $('#dstage').querySelectorAll('.terr').forEach(el => el.addEventListener('click', () => clickTerr(el.dataset.id)));
     R.built = true;
   }
@@ -175,36 +174,25 @@ export function mountDaciada(ctx, gameId){
       const T = CELL[b.target], col = colOf(b.attacker).c, aim = s.phase === 'battle-aim';
       hl += `<path d="${T.d}" fill="${col}" fill-opacity="${aim ? .35 : .2}" class="${aim ? 'tflash' : ''}"/><path d="${T.d}" fill="none" stroke="#FFF4C8" stroke-width="7" stroke-linejoin="round" class="pulse"/>`;
       const from = nearestOwned(s, b.attacker, T);
-      if (from && s.phase !== 'battle-fx') {
+      if (from && (s.phase !== 'battle-fx' || s.fx?.type === 'defend')) {
         const ax = from.cx, ay = from.cy - 30, bx = T.cx, by = T.cy - 36, mx = (ax+bx)/2, my = (ay+by)/2 - 70, p = `M${ax},${ay} Q${mx},${my} ${bx},${by}`;
-        ar = `<g class="${aim ? 'aim' : ''}"><path d="${p}" pathLength="1" class="ab" fill="none" stroke="#3A1008" stroke-width="22" stroke-linecap="round"/><path d="${p}" pathLength="1" class="ab" fill="none" stroke="${col}" stroke-width="14" stroke-linecap="round"/><path d="${p}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 14" opacity=".8" class="march am"/><g transform="translate(${bx},${by})"><g class="sw"><image href="${IMG('sabii')}" x="-40" y="-38" width="80" height="76"/></g></g></g>`;
+        ar = `<g class="${aim ? 'aim' : ''}${s.phase === 'battle-fx' ? ' broke' : ''}"><path d="${p}" pathLength="1" class="ab" fill="none" stroke="#3A1008" stroke-width="22" stroke-linecap="round"/><path d="${p}" pathLength="1" class="ab" fill="none" stroke="${col}" stroke-width="14" stroke-linecap="round"/><path d="${p}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 14" opacity=".8" class="march am"/><g transform="translate(${bx},${by})"><g class="sw"><image href="${IMG('sabii')}" x="-40" y="-38" width="80" height="76"/></g></g></g>`;
       }
     }
     setH('#dhl', hl); setH('#darrow', ar);
-    // animația de după duel, pe hartă
+    // animația de după duel: se întâmplă pe hartă, exact pe ținut
     let fxh = '';
     if (fx) {
       const c = CELL[fx.rid], col = colOf(fx.by).c;
-      const txt = (t, sub) => `<g transform="translate(${c.cx},${c.cy - 70})"><g class="fxt"><text class="fxtxt">${t}</text>${sub ? `<text y="30" class="fxsub">${sub}</text>` : ''}</g></g>`;
-      if (fx.type === 'crush') {
-        const k = fx.hp, dx = (k - 1) * 13;
-        const shards = Array.from({ length: 8 }, (_, n) => { const a = n / 8 * Math.PI * 2; return `<rect x="-3" y="-3" width="6" height="6" fill="${n % 2 ? '#FFD36B' : '#8A5A20'}" class="shard" style="--x:${Math.round(Math.cos(a) * 46)}px;--y:${Math.round(Math.sin(a) * 46 - 10)}px"/>`; }).join('');
-        fxh = `<g transform="translate(${c.cx},${c.cy})"><image href="${IMG('castle-' + Math.min(3, k + 1))}" x="-37" y="-38" width="74" height="74" clip-path="url(#dcc)" class="oldimg"/>
-          <g transform="translate(${dx},30)"><circle r="5" fill="#FFD36B" stroke="#2A1606" stroke-width="2" class="dotbrk"/>${shards}</g></g>
-          ${txt('💥 Turn dărâmat!', k > 0 ? `Mai ${k === 1 ? 'rămâne 1 turn' : `rămân ${k} turnuri`}` : '')}`;
-      } else if (fx.type === 'fall') {
-        fxh = (fx.taken || []).map((r, n) => `<path d="${CELL[r].d}" fill="${col}" class="takeflash" style="animation-delay:${.35 + n * .12}s"/>`).join('') +
-          `<g transform="translate(${c.cx},${c.cy})"><g class="fallc"><circle r="44" fill="url(#dgold)" stroke="#6B4310" stroke-width="3"/><image href="${IMG('castle-1')}" x="-37" y="-38" width="74" height="74" clip-path="url(#dcc)"/></g><g class="ruin"><image href="${IMG('castle-0')}" x="-46" y="-46" width="92" height="86"/></g></g>` +
-          txt('🏰 Cetatea a căzut!', `${name(fx.by)} ia ${(fx.taken || []).length} ținuturi`);
-      } else if (fx.type === 'capture') {
-        fxh = `<path d="${c.d}" fill="${col}" class="capflash"/><g transform="translate(${c.cx},${c.cy - 10})"><g class="popin"><image href="${IMG(colOf(fx.by).blz)}" x="-26" y="-30" width="52" height="58"/></g></g>` + txt('⚔️ Cucerit!', name(fx.by));
-      } else if (fx.type === 'defend') {
-        fxh = `<path d="${c.d}" fill="#9BF5C2" class="capflash"/><g transform="translate(${c.cx},${c.cy - 10})"><g class="popin"><image href="${IMG('scut')}" x="-32" y="-34" width="64" height="68"/></g></g>` + txt('🛡️ Apărat! +100', name(fx.by));
+      if (fx.type === 'capture' || fx.type === 'fall') {
+        // valul de culoare pornește dinspre atacator și acoperă ținutul (fall: toate ținuturile luate)
+        const src = nearestOwned(s, fx.by, c) || c, list = fx.type === 'fall' ? (fx.taken || [fx.rid]) : [fx.rid];
+        fxh = list.map((r, n) => `<clipPath id="wv${n}"><circle cx="${src.cx}" cy="${src.cy}" r="0"><animate attributeName="r" from="0" to="900" dur="1.1s" begin="${(fx.type === 'fall' ? .9 : .15) + n * .12}s" fill="freeze"/></circle></clipPath>
+          <path d="${CELL[r].d}" fill="${col}" clip-path="url(#wv${n})" opacity=".85"><animate attributeName="opacity" values=".95;.95;0" keyTimes="0;.6;1" dur="2.4s" begin="${(fx.type === 'fall' ? .9 : .15) + n * .12}s" fill="freeze"/></path>
+          <path d="${CELL[r].d}" fill="none" stroke="#FFF4C8" stroke-width="6" stroke-linejoin="round" opacity="0"><animate attributeName="opacity" values="0;1;0" dur="1.2s" begin="${(fx.type === 'fall' ? 1 : .5) + n * .12}s" fill="freeze"/></path>`).join('');
       }
       const key = 'fx' + fx.seq + fx.rid + fx.type + R.st.timer?.seq;
-      if (R.fxkey !== key) { R.fxkey = key; if (fx.type === 'crush' || fx.type === 'fall') siege(fx);
-        else if (fx.type === 'defend') shieldDefend({ name: R.st.players[fx.by]?.name, sub: (fx.castle ? 'a apărat cetatea' : 'a respins atacul') + ' · +100 puncte' });
-        else if (fx.type === 'capture') captureFx({ blazon: colOf(fx.by).blz.replace('blazon-', ''), name: R.st.players[fx.by]?.name, place: CELL[fx.rid]?.n }); }
+      if (R.fxkey !== key) { R.fxkey = key; mapFx(fx); }
     }
     setH('#dfx', fxh);
     if (s.phase === 'battle-aim' && R.aimkey !== s.timer?.seq) { R.aimkey = s.timer?.seq; sfx.lock(); }
@@ -215,34 +203,43 @@ export function mountDaciada(ctx, gameId){
     });
   }
 
-  // scena mare cu cetatea: turnul explodează, imaginea trece la cetatea cu un turn mai puțin
-  function siege(fx){
-    const S = $('#dsiege'); if (!S) return;
-    const fall = fx.type === 'fall', after = fall ? 0 : fx.hp, before = fall ? 1 : Math.min(3, fx.hp + 1), lost = fall ? 0 : fx.hp;
-    const debris = Array.from({ length: 18 }, (_, n) => {
-      const a = (n / 18) * Math.PI * 2 + Math.random() * .4, d = 120 + Math.random() * 170;
-      return `<span class="sg-d" style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d * .7 - 60)}px;--r:${Math.round(Math.random() * 720 - 360)}deg;--s:${(.5 + Math.random()).toFixed(2)}"></span>`;
-    }).join('');
-    const embers = Array.from({ length: 14 }, () => `<span class="sg-e" style="--x:${Math.round(Math.random() * 260 - 130)}px;--y:${Math.round(-90 - Math.random() * 200)}px;--t:${(1 + Math.random()).toFixed(2)}s"></span>`).join('');
-    const pips = [0, 1, 2].map(k => `<i class="${k < after ? 'on' : ''}${k === lost ? ' lost' : ''}"></i>`).join('');
-    const ac = colOf(fx.by).c, dc = colOf(fx.def).c;
-    S.innerHTML = `<div class="sg-in">
-      <div class="sg-who"><b style="color:${ac}">${name(fx.by)}</b> ${fall ? 'dărâmă ultimul turn al lui' : 'asediază cetatea lui'} <b style="color:${dc}">${name(fx.def)}</b></div>
-      <div class="sg-stage">
-        <img class="sg-c sg-before" src="${IMG('castle-' + before)}" alt="">
-        <img class="sg-c sg-after" src="${IMG('castle-' + after)}" alt="">
-        <div class="sg-boom"></div><div class="sg-ring"></div>${debris}${embers}
-      </div>
-      <div class="sg-title">${x3d(fall ? 'CETATEA A CĂZUT!' : 'TURN DĂRÂMAT!', 'big')}</div>
-      <div class="sg-sub">${fall ? `${name(fx.by)} ia toate cele ${(fx.taken || []).length} ținuturi` : after === 1 ? 'Mai rămâne un singur turn!' : `Mai rămân ${after} turnuri`}</div>
-      <div class="sg-pips">${pips}</div></div>`;
-    S.className = 'dac-siege ' + (fall ? 'fall' : 'crush');
-    void S.offsetWidth; S.classList.add('show');
-    sfx.whoosh();
-    clearTimeout(S._t1); clearTimeout(S._t2); clearTimeout(S._t3);
-    S._t1 = setTimeout(() => { (fall ? sfx.collapse : sfx.boom)(); document.querySelector('.dac')?.classList.add('quake'); }, 700);
-    S._t2 = setTimeout(() => document.querySelector('.dac')?.classList.remove('quake'), 1400);
-    S._t3 = setTimeout(() => S.classList.remove('show'), fall ? 2650 : 2500);
+  // poziția unui ținut în pixeli, în stratul de efecte (același sistem cu harta, deci merge și cu zoom)
+  function px(c){
+    const st = document.querySelector('.dac-map'), W = st.clientWidth, H = st.clientHeight, vw = FULL[2], vh = FULL[3];
+    const k = Math.min(W / vw, H / vh), ox = (W - vw * k) / 2, oy = (H - vh * k) / 2;
+    return { x: ox + (c.cx - FULL[0]) * k, y: oy + (c.cy - FULL[1]) * k, k };
+  }
+  function shake(big){ const el = document.querySelector('.dac-shake'); if (!el) return; el.classList.remove('sk', 'skb'); void el.offsetWidth; el.classList.add(big ? 'skb' : 'sk'); }
+  function debris(n, spread){ return Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2 + Math.random() * .5, d = spread * (.6 + Math.random() * .6);
+    return `<i class="mf-deb" style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d * .8 - spread * .35)}px;--r:${Math.round(Math.random() * 600 - 300)}deg;--d:${(.75 + Math.random() * .4).toFixed(2)}s"></i>`; }).join(''); }
+  // efectele mari de pe hartă: explozia turnului, căderea cetății, scutul care blochează, steagul cuceritorului
+  function mapFx(fx){
+    const L = $('#dfxl'), c = CELL[fx.rid]; if (!L || !c) return;
+    const p = px(c), el = document.createElement('div'), col = colOf(fx.by).c;
+    el.className = 'mf mf-' + fx.type; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.setProperty('--c', col);
+    const fire = (big) => `<i class="mf-flash"></i><i class="mf-ball${big ? ' big' : ''}"></i><i class="mf-ring"></i><i class="mf-ring r2"></i><i class="mf-smoke s1"></i><i class="mf-smoke s2"></i><i class="mf-smoke s3"></i>${debris(big ? 16 : 11, big ? 150 : 110)}`;
+    if (fx.type === 'crush') {
+      const before = Math.min(3, fx.hp + 1);
+      el.innerHTML = `<div class="mf-castle"><img class="b" src="${IMG('castle-' + before)}" alt=""><img class="a" src="${IMG('castle-' + Math.max(1, fx.hp))}" alt=""></div>${fire(false)}
+        <div class="mf-label">${x3d('TURN DĂRÂMAT!')}<small>${fx.hp === 1 ? 'mai rămâne un singur turn' : `mai rămân ${fx.hp} turnuri`}</small></div>`;
+      sfx.whoosh(); setTimeout(() => { sfx.boom(); shake(false); }, 650);
+    } else if (fx.type === 'fall') {
+      el.innerHTML = `<div class="mf-castle"><img class="b" src="${IMG('castle-1')}" alt=""><img class="a" src="${IMG('castle-0')}" alt=""></div>${fire(true)}
+        <div class="mf-label">${x3d('CETATEA A CĂZUT!')}<small>${esc(name(fx.by))} ia ${(fx.taken || []).length} ținuturi</small></div>`;
+      sfx.whoosh(); setTimeout(() => { sfx.collapse(); shake(true); }, 650);
+    } else if (fx.type === 'defend') {
+      el.innerHTML = `<i class="mf-ring blue"></i><i class="mf-ring blue r2"></i><img class="mf-shield" src="/img/cine/shield.webp" alt=""><i class="mf-spark"></i>
+        <div class="mf-label">${x3d('APĂRAT!', 'steel')}<small>${esc(name(fx.by))} +100 puncte</small></div>`;
+      sfx.whoosh(); setTimeout(() => { sfx.lock(); shake(false); }, 420);
+    } else if (fx.type === 'capture') {
+      el.innerHTML = `<i class="mf-ring"></i><img class="mf-flag" src="/img/cine/blz-${colOf(fx.by).blz.replace('blazon-', '')}.webp" alt="">${debris(8, 70)}
+        <div class="mf-label">${x3d('CUCERIT!')}<small>${esc(name(fx.by))} ia ${esc(c.n)}</small></div>`;
+      sfx.whoosh(); setTimeout(() => { sfx.correct(); shake(false); }, 520);
+    }
+    // titlul stă fix sus, peste hartă (nu se mișcă cu camera, nu iese din ecran)
+    const lb = el.querySelector('.mf-label'), LL = $('#dlbl');
+    if (lb && LL) { lb.classList.add('mf-' + fx.type + '-l'); LL.appendChild(lb); setTimeout(() => lb.remove(), 3000); }
+    L.appendChild(el); setTimeout(() => el.remove(), 3000);
   }
 
   /* ---------- plates, banner ---------- */
@@ -453,17 +450,15 @@ export function mountDaciada(ctx, gameId){
     const s = R.st, k = s.phase + (s.timer?.seq || 0);
     if (k !== R.akey) { R.akey = k; if (actor(s) === R.me && s.status === 'playing') sfx.join(); }
   }
+  // zoom pe ținut: transform CSS pe un singur strat (GPU), nu redesenăm harta la fiecare cadru
   function camera(s){
-    const svg = document.querySelector('.dac-map'); if (!svg) return;
-    let goal = FULL;
+    const cam = document.querySelector('.dac-cam'); if (!cam) return;
     const rid = s.phase === 'battle-fx' ? s.fx?.rid : s.phase === 'battle-aim' ? s.battle?.target : null;
-    if (rid != null && CELL[rid]) {
-      const c = CELL[rid], w = FULL[2] * .62, h = FULL[3] * .62;
-      goal = [Math.max(FULL[0], Math.min(FULL[0] + FULL[2] - w, c.cx - w / 2)), Math.max(FULL[1], Math.min(FULL[1] + FULL[3] - h, c.cy - h / 2)), w, h];
-    }
-    let moved = false;
-    R.vb = R.vb.map((v, k) => { const n = v + (goal[k] - v) * .07; if (Math.abs(n - goal[k]) > .3) moved = true; return Math.abs(n - goal[k]) > .3 ? n : goal[k]; });
-    if (moved || R.vbset !== R.vb.join()) { R.vbset = R.vb.join(); svg.setAttribute('viewBox', R.vb.map(v => v.toFixed(1)).join(' ')); }
+    const key = rid ?? 'none'; if (R.camKey === key) return; R.camKey = key;
+    if (rid == null || !CELL[rid]) { cam.style.transform = ''; return; }
+    const p = px(CELL[rid]), st = document.querySelector('.dac-map'), W = st.clientWidth, H = st.clientHeight, z = W < 700 ? 1.55 : 1.45;
+    const tx = Math.max(W * (1 - z), Math.min(0, W / 2 - p.x * z)), ty = Math.max(H * (1 - z), Math.min(0, H / 2 - p.y * z));
+    cam.style.transform = `translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,0) scale(${z})`;
   }
   function tick(){
     const s = R.st; if (!s) return;
