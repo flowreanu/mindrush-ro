@@ -586,7 +586,7 @@ a.lb-row:hover{background:rgba(255,255,255,.05)}
 #cine{position:fixed;inset:0;z-index:90;pointer-events:none}
 .cs{position:absolute;inset:0;display:grid;place-items:center;pointer-events:auto;cursor:pointer;opacity:0;transition:opacity .35s ease}
 .cs.on{opacity:1}.cs.off{opacity:0;transition:opacity .4s ease}
-.cs-bg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 42%,rgba(30,22,60,.55),rgba(4,3,10,.94) 68%);backdrop-filter:blur(3px)}
+.cs-bg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 42%,rgba(26,18,52,.84),rgba(4,3,10,.97) 66%);backdrop-filter:blur(8px)}
 .cs-rays{position:absolute;left:50%;top:42%;width:170vmax;height:170vmax;margin:-85vmax 0 0 -85vmax;border-radius:50%;opacity:.55;
   background:repeating-conic-gradient(from 0deg,rgba(255,214,120,.22) 0deg 5deg,transparent 5deg 15deg);
   -webkit-mask-image:radial-gradient(circle,#000 0,rgba(0,0,0,.6) 18%,transparent 48%);mask-image:radial-gradient(circle,#000 0,rgba(0,0,0,.6) 18%,transparent 48%);
