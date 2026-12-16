@@ -1,5 +1,6 @@
 import { MAP } from '/daciada-map.js?v=1';
-import { ambient } from '/fx.js?v=8';
+import { ambient } from '/fx.js?v=9';
+import { shieldDefend, captureFx, victory, vsPanel, countPop, answerFx, x3d, vignette as vignette_ } from '/cine.js?v=1';
 
 export const FN = 'https://cbtlgfaksrgshwlarcaq.supabase.co/functions/v1/daciada';
 const KEY = 'sb_publishable_9z7bGOz4dGyhFS3PZqErqw_xDOs3x5T';
@@ -201,7 +202,9 @@ export function mountDaciada(ctx, gameId){
         fxh = `<path d="${c.d}" fill="#9BF5C2" class="capflash"/><g transform="translate(${c.cx},${c.cy - 10})"><g class="popin"><image href="${IMG('scut')}" x="-32" y="-34" width="64" height="68"/></g></g>` + txt('🛡️ Apărat! +100', name(fx.by));
       }
       const key = 'fx' + fx.seq + fx.rid + fx.type + R.st.timer?.seq;
-      if (R.fxkey !== key) { R.fxkey = key; if (fx.type === 'crush' || fx.type === 'fall') siege(fx); else ({ capture: sfx.correct, defend: sfx.join })[fx.type]?.(); }
+      if (R.fxkey !== key) { R.fxkey = key; if (fx.type === 'crush' || fx.type === 'fall') siege(fx);
+        else if (fx.type === 'defend') shieldDefend({ name: R.st.players[fx.by]?.name, sub: (fx.castle ? 'a apărat cetatea' : 'a respins atacul') + ' · +100 puncte' });
+        else if (fx.type === 'capture') captureFx({ blazon: colOf(fx.by).blz.replace('blazon-', ''), name: R.st.players[fx.by]?.name, place: CELL[fx.rid]?.n }); }
     }
     setH('#dfx', fxh);
     if (s.phase === 'battle-aim' && R.aimkey !== s.timer?.seq) { R.aimkey = s.timer?.seq; sfx.lock(); }
@@ -230,7 +233,7 @@ export function mountDaciada(ctx, gameId){
         <img class="sg-c sg-after" src="${IMG('castle-' + after)}" alt="">
         <div class="sg-boom"></div><div class="sg-ring"></div>${debris}${embers}
       </div>
-      <div class="sg-title">${fall ? '🏰 CETATEA A CĂZUT!' : '💥 TURN DĂRÂMAT!'}</div>
+      <div class="sg-title">${x3d(fall ? 'CETATEA A CĂZUT!' : 'TURN DĂRÂMAT!', 'big')}</div>
       <div class="sg-sub">${fall ? `${name(fx.by)} ia toate cele ${(fx.taken || []).length} ținuturi` : after === 1 ? 'Mai rămâne un singur turn!' : `Mai rămân ${after} turnuri`}</div>
       <div class="sg-pips">${pips}</div></div>`;
     S.className = 'dac-siege ' + (fall ? 'fall' : 'crush');
@@ -316,7 +319,10 @@ export function mountDaciada(ctx, gameId){
       : `<div class="dexph">${s.conq && !s.battle && !s.phase.startsWith('tie') && s.phase !== 'ready' || (s.phase === 'ready' && s.conq && Object.values(s.conq.targets || {}).some(Boolean)) ? 'ÎMPĂRȚIREA DACIEI · răspunde corect ca să primești ținutul ales' : s.phase.startsWith('tie') || (s.phase === 'ready' && s.conq && !s.battle) ? 'DEPARTAJARE · cel mai apropiat număr ia un ținut' : 'EXPANSIUNE · scrie numărul · 🥇 cel mai aproape alege 2 ținuturi · 🥈 al doilea 1'}</div>`;
     if (s.phase === 'ready') {
       const nx = s.battle && s.phase === 'ready' && s.battle.next === 'duel';
-      M.innerHTML = `<div class="dbox">${head}<div class="dready"><div class="dcd"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="bg"/><circle cx="50" cy="50" r="44" class="fg" id="dring"/></svg><span id="dcount">3</span></div><p>${nx ? 'Urmează întrebarea cu număr…' : 'Urmează întrebarea…'}</p></div></div>`;
+      if (isBattle) {
+        const A = s.battle.attacker, D = s.battle.defender;
+        M.innerHTML = `<div class="dbox vsbox">${vsPanel({ a: { name: s.players[A].name, c: colOf(A).c, blz: colOf(A).blz.replace('blazon-', '') }, b: { name: s.players[D].name, c: colOf(D).c, blz: colOf(D).blz.replace('blazon-', '') }, place: CELL[s.battle.target].n, castle: !!s.castle?.[s.battle.target] })}${nx ? '<p class="vsnote">Amândoi au răspuns corect — urmează întrebarea cu număr!</p>' : ''}</div>`;
+      } else M.innerHTML = `<div class="dbox">${head}<div class="dready"><div class="dcd"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="bg"/><circle cx="50" cy="50" r="44" class="fg" id="dring"/></svg><span id="dcount">3</span></div><p>${nx ? 'Urmează întrebarea cu număr…' : 'Urmează întrebarea…'}</p></div></div>`;
       R.cd = 4;
       return;
     }
@@ -361,6 +367,8 @@ export function mountDaciada(ctx, gameId){
       if ((res.outcome === 'captured' || res.outcome === 'hit') && s.battle?.attacker === R.me) confetti(70);
     }
     M.innerHTML = `<div class="dbox">${head}<div class="dq">${num ? '<span class="dnumtag">🔢 Întrebare cu număr</span>' : ''}${esc(q.text || '')}</div>${body}${foot}<div class="dbar"><i id="dqbar"></i></div></div>`;
+    if (res && !num && res.answers?.[R.me]) { const ok = res.answers[R.me].c === res.correctAnswer; answerFx(M.querySelector(ok ? '.dopt.right' : '.dopt.wrong'), ok); }
+    if (res && num && res.answers?.[R.me]) { const ok = res.ranking?.[0] === R.me; vignette_(ok); }
     if (can && !num) M.querySelectorAll('.dopt').forEach(b => b.onclick = () => answer(+b.dataset.i, b));
     if (can && num) {
       const inp = $('#dnin'), go = () => { const v = inp.value.replace(/[^0-9-]/g, ''); if (!v || v === '-') return inp.focus(); sendNum(+v); };
@@ -405,7 +413,7 @@ export function mountDaciada(ctx, gameId){
       <div class="podium">${pod(order[1],2)}${pod(order[0],1)}${pod(order[2],3)}</div>
       <p>${reg ? `+${fmt([1500, 800, 400][pos-1] || 400)} puncte adăugate în contul tău ✅` : 'Ca invitat, punctele nu se salvează. <a href="/profil" data-link style="color:var(--gold2);font-weight:700">Fă-ți cont</a>.'}</p>
       <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center"><button class="btn gold" id="dagain">Încă o bătălie</button><a class="btn" href="/" data-link>Acasă</a></div></div>`;
-    if (pos === 1) { sfx.win(); confetti(200); } else sfx.end();
+    if (pos === 1) { victory({ title: 'AI CUCERIT DACIA!', sub: `${fmt(s.scores[R.me])} puncte · ${MODES[s.mode]?.name || ''}`, coin: true }); setTimeout(() => confetti(160), 600); } else sfx.end();
     $('#dagain').onclick = () => enterDac('quick', { mode: s.mode, nick: profile()?.nickname ? null : (store.get('mr_nick','') || s.players[R.me]?.name) });
   }
 
@@ -415,7 +423,7 @@ export function mountDaciada(ctx, gameId){
     const first = R.bseq === 0; R.bseq = b.seq;
     if (first && s.status !== 'playing') return;
     const F = $('#dflash');
-    F.innerHTML = `<div><h2>${esc(b.title)}</h2><p>${esc(b.sub || '')}</p></div>`;
+    F.innerHTML = `<div><h2>${x3d(b.title)}</h2><p>${esc(b.sub || '')}</p></div>`;
     F.classList.remove('hidden'); sfx.whoosh();
     clearTimeout(F._t); F._t = setTimeout(() => F.classList.add('hidden'), 2400);
   }
@@ -468,7 +476,7 @@ export function mountDaciada(ctx, gameId){
     const c = $('#dcount');
     if (c && left != null) {
       const n = Math.max(1, Math.min(3, Math.ceil(left - 0.15)));
-      if (n < R.cd) { R.cd = n; c.textContent = n; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); sfx.beep(); }
+      if (n < R.cd) { R.cd = n; countPop(c, n); sfx.beep(); }
       const ring = $('#dring'); if (ring) ring.style.strokeDashoffset = String(276.5 * (1 - Math.max(0, Math.min(1, left / total))));
     }
     const bar = $('#dqbar'); if (bar && left != null) bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / total))})`;

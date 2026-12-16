@@ -580,3 +580,123 @@ a.lb-row:hover{background:rgba(255,255,255,.05)}
 .rsel option{color:#fff;background:#16163a}
 .srch{display:flex;gap:10px;margin-bottom:14px}.srch .field{flex:1}
 .slog{display:flex;flex-direction:column;gap:6px;font-size:14px;max-height:340px;overflow:auto}
+/* =========================================================
+   CINE — strat cinematic premium (obiecte 3D, scene, text metal)
+   ========================================================= */
+#cine{position:fixed;inset:0;z-index:90;pointer-events:none}
+.cs{position:absolute;inset:0;display:grid;place-items:center;pointer-events:auto;cursor:pointer;opacity:0;transition:opacity .35s ease}
+.cs.on{opacity:1}.cs.off{opacity:0;transition:opacity .4s ease}
+.cs-bg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 42%,rgba(30,22,60,.55),rgba(4,3,10,.94) 68%);backdrop-filter:blur(3px)}
+.cs-rays{position:absolute;left:50%;top:42%;width:170vmax;height:170vmax;margin:-85vmax 0 0 -85vmax;border-radius:50%;opacity:.55;
+  background:repeating-conic-gradient(from 0deg,rgba(255,214,120,.22) 0deg 5deg,transparent 5deg 15deg);
+  -webkit-mask-image:radial-gradient(circle,#000 0,rgba(0,0,0,.6) 18%,transparent 48%);mask-image:radial-gradient(circle,#000 0,rgba(0,0,0,.6) 18%,transparent 48%);
+  animation:raysSpin 22s linear infinite}
+.cs-shield .cs-rays{background:repeating-conic-gradient(from 0deg,rgba(120,200,255,.22) 0deg 5deg,transparent 5deg 15deg)}
+@keyframes raysSpin{to{transform:rotate(360deg)}}
+.cs-p{position:absolute;inset:0;width:100%;height:100%}
+.cs-in{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:20px}
+.cs-stage{position:relative;width:min(420px,80vw);height:min(360px,48vh);display:grid;place-items:center;perspective:1100px}
+.cs-title{margin-top:-6px;opacity:0;animation:csTitle .7s .62s cubic-bezier(.2,1.6,.35,1) forwards}
+@keyframes csTitle{from{opacity:0;transform:scale(2.4) translateY(10px);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+.cs-sub{font-weight:800;color:#FFF3DA;font-size:clamp(15px,2vw,19px);text-shadow:0 2px 10px #000;opacity:0;animation:csUp .5s 1s forwards}
+.cs-sub b{color:#FFD36B}
+.cs-hint{font-size:12px;opacity:0;color:#E9DCC0;letter-spacing:.1em;text-transform:uppercase;animation:csUp .5s 2.2s forwards}
+@keyframes csUp{from{opacity:0;transform:translateY(10px)}to{opacity:.95;transform:none}}
+.cs-ring{position:absolute;left:50%;top:50%;width:200px;height:200px;margin:-100px;border-radius:50%;border:5px solid rgba(255,230,160,.9);opacity:0;animation:csRing .9s .62s ease-out forwards;box-shadow:0 0 30px rgba(255,200,90,.6),inset 0 0 30px rgba(255,200,90,.4)}
+.cs-ring.r2{animation-delay:.78s;border-width:2px}
+.cs-shield .cs-ring{border-color:rgba(160,220,255,.9);box-shadow:0 0 30px rgba(100,180,255,.7),inset 0 0 30px rgba(100,180,255,.4)}
+@keyframes csRing{0%{opacity:1;transform:scale(.4)}100%{opacity:0;transform:scale(2.8)}}
+.cs-flash{position:fixed;inset:0;background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.95),rgba(255,230,170,.4) 30%,transparent 60%);opacity:0;animation:csFlash .7s .6s ease-out forwards;pointer-events:none}
+.cs-shield .cs-flash{background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.95),rgba(140,210,255,.45) 30%,transparent 60%)}
+@keyframes csFlash{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
+.cs.on .cs-in{animation:csShake .5s .62s linear}
+@keyframes csShake{15%,55%{transform:translate(-7px,4px)}35%,75%{transform:translate(6px,-4px)}}
+
+/* obiect 3D cu grosime */
+.o3{width:var(--s);height:var(--s);perspective:1000px;position:relative}
+.o3-r{position:absolute;inset:0;transform-style:preserve-3d}
+.o3-r img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;backface-visibility:visible;-webkit-user-drag:none}
+.o3-e{filter:brightness(.34) sepia(.5) saturate(1.4)}
+.o3-b{filter:brightness(.55) sepia(.4)}
+.o3-f{filter:drop-shadow(0 0 0 transparent)}
+.o3-sh{position:absolute;inset:0;transform:translateZ(.6px);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;
+  background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.0) 38%,rgba(255,255,255,.75) 47%,rgba(255,246,210,.35) 52%,transparent 62%);background-size:260% 100%;background-position:150% 0;mix-blend-mode:screen;animation:sheen 2.6s 1s ease-in-out infinite}
+@keyframes sheen{0%{background-position:150% 0}55%,100%{background-position:-120% 0}}
+/* intrări */
+.o3.spin-in .o3-r{animation:spinIn 1s cubic-bezier(.16,1.1,.3,1) both,idleSway 3.2s 1.1s ease-in-out infinite}
+@keyframes spinIn{0%{transform:translateZ(-900px) rotateY(-900deg) rotateX(25deg) scale(.4);opacity:0}25%{opacity:1}100%{transform:none}}
+@keyframes idleSway{0%,100%{transform:rotateY(-16deg) rotateX(4deg)}50%{transform:rotateY(16deg) rotateX(-3deg)}}
+.o3.flip-in .o3-r{animation:flipIn .9s cubic-bezier(.2,1.25,.35,1) both,idleSway 3s 1s ease-in-out infinite}
+@keyframes flipIn{0%{transform:translateY(-60px) rotateY(540deg) scale(.3);opacity:0}30%{opacity:1}100%{transform:none}}
+.o3.turn .o3-r{animation:dropIn .9s cubic-bezier(.2,1.3,.35,1) both,turn 4s .9s linear infinite}
+@keyframes dropIn{0%{transform:translateY(-120vh) rotateY(-720deg)}100%{transform:none}}
+@keyframes turn{to{transform:rotateY(360deg)}}
+.o3.from-l .o3-r{animation:fromL .8s cubic-bezier(.2,1.2,.35,1) both,idleSway 3s .8s ease-in-out infinite}
+.o3.from-r .o3-r{animation:fromR .8s cubic-bezier(.2,1.2,.35,1) both,idleSway 3s .8s ease-in-out infinite reverse}
+@keyframes fromL{0%{transform:translateX(-60vw) rotateY(-540deg);opacity:0}100%{transform:none;opacity:1}}
+@keyframes fromR{0%{transform:translateX(60vw) rotateY(540deg);opacity:0}100%{transform:none;opacity:1}}
+.cs-swords{position:absolute;width:78%;opacity:0;animation:swords .7s .3s cubic-bezier(.2,1.4,.35,1) forwards;filter:drop-shadow(0 10px 20px rgba(0,0,0,.8))}
+@keyframes swords{from{opacity:0;transform:scale(1.8) rotate(-25deg)}to{opacity:.95;transform:none}}
+.cs-laurel{position:absolute;width:118%;max-width:none;top:50%;left:50%;transform:translate(-50%,-44%);opacity:0;animation:laurel .9s .5s ease-out forwards;filter:drop-shadow(0 0 30px rgba(255,190,60,.5))}
+@keyframes laurel{from{opacity:0;transform:translate(-50%,-44%) scale(.6)}to{opacity:1;transform:translate(-50%,-44%)}}
+
+/* text metalic extrudat: stratul de jos face grosimea, ::after e fața lucioasă */
+.x3{position:relative;display:inline-block;font-family:var(--display);font-weight:900;line-height:1;letter-spacing:.02em;font-size:clamp(44px,8vw,86px);color:#5A3A08;
+  text-shadow:0 1px 0 #6B4710,0 2px 0 #6B4710,0 3px 0 #5E3C0A,0 4px 0 #573708,0 5px 0 #4C3006,0 6px 0 #452A05,0 7px 0 #3B2404,0 8px 0 #321E03,0 14px 24px rgba(0,0,0,.75),0 0 40px rgba(255,170,60,.35)}
+.x3::after{content:attr(data-t);position:absolute;left:0;top:0;background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.95) 48%,transparent 58%),linear-gradient(180deg,#FFFBE8 0%,#FFE7A0 30%,#F5B73A 52%,#B97A12 53%,#E8A83A 70%,#FFE9A8 100%);background-size:300% 100%,100% 100%;background-position:160% 0,0 0;-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;animation:x3sheen 3s 1.1s ease-in-out infinite;
+  -webkit-text-stroke:1px rgba(255,248,220,.45)}
+.x3.steel{color:#203248;text-shadow:0 1px 0 #2B4260,0 2px 0 #29405C,0 3px 0 #253A54,0 4px 0 #21344C,0 5px 0 #1D2E44,0 6px 0 #19283B,0 7px 0 #152233,0 8px 0 #111C2A,0 14px 24px rgba(0,0,0,.75),0 0 40px rgba(110,190,255,.45)}
+.x3.steel::after{background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.95) 48%,transparent 58%),linear-gradient(180deg,#FFFFFF 0%,#DDF2FF 30%,#8CC8F0 52%,#3F79A8 53%,#7FB7E0 70%,#E6F6FF 100%);background-size:300% 100%,100% 100%;background-position:160% 0,0 0;-webkit-background-clip:text;background-clip:text}
+@keyframes x3sheen{0%{background-position:160% 0,0 0}55%,100%{background-position:-60% 0,0 0}}
+.x3.big{font-size:clamp(52px,10vw,110px)}
+
+
+/* numărătoare 3D */
+.cnum{font-size:clamp(90px,14vw,150px)}
+.cpop{position:relative}
+.cpop .x3{animation:cnum .55s cubic-bezier(.2,1.5,.35,1)}
+@keyframes cnum{0%{transform:scale(3) translateZ(0);opacity:0;filter:blur(10px)}60%{opacity:1;filter:none}100%{transform:none}}
+.cwave{position:absolute;left:50%;top:50%;width:140px;height:140px;margin:-70px;border-radius:50%;border:4px solid rgba(255,214,120,.85);box-shadow:0 0 24px rgba(255,190,70,.6);animation:csRing .85s ease-out forwards;pointer-events:none}
+
+/* întrebarea: cuvinte care ies din ceață */
+.rw{display:inline-block;opacity:0;animation:rw .55s cubic-bezier(.2,.9,.3,1) forwards}
+@keyframes rw{from{opacity:0;transform:translateY(14px) scale(.96);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
+
+/* reacții la răspuns */
+.vig{position:fixed;inset:0;pointer-events:none;animation:vig 1s ease-out forwards}
+.vig.ok{box-shadow:inset 0 0 160px 40px rgba(46,226,122,.55)}
+.vig.no{box-shadow:inset 0 0 160px 40px rgba(255,60,60,.55)}
+@keyframes vig{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
+.opt.cine-ok,.dopt.cine-ok{animation:okPop .9s cubic-bezier(.2,1.4,.35,1);position:relative;overflow:hidden}
+.opt.cine-ok::after,.dopt.cine-ok::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.7) 48%,transparent 62%);background-size:260% 100%;animation:sheenOnce 1s .1s ease-out forwards;pointer-events:none}
+@keyframes okPop{0%{transform:scale(1)}30%{transform:scale(1.06) rotateX(14deg);box-shadow:0 0 0 3px #7DFFA0,0 0 50px rgba(46,226,122,.8)}100%{transform:none}}
+@keyframes sheenOnce{from{background-position:160% 0}to{background-position:-100% 0}}
+.opt.cine-no,.dopt.cine-no{animation:noShake .55s linear;position:relative;overflow:hidden}
+@keyframes noShake{15%,55%{transform:translateX(-9px) skewX(-3deg)}35%,75%{transform:translateX(8px) skewX(3deg)}}
+.glitch{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,60,60,.35) 0 3px,transparent 3px 7px);mix-blend-mode:screen;animation:glitch .6s steps(6) forwards}
+@keyframes glitch{0%{clip-path:inset(10% 0 70% 0);transform:translateX(-6px)}33%{clip-path:inset(50% 0 20% 0);transform:translateX(6px)}66%{clip-path:inset(30% 0 40% 0);transform:translateX(-3px)}100%{clip-path:inset(0 0 100% 0);opacity:0}}
+
+/* VS pentru duel */
+.vs{position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;min-height:300px;margin:-4px;border-radius:14px;overflow:hidden;padding:26px 16px 40px;isolation:isolate}
+.vs-bg{position:absolute;inset:0;background-size:cover;background-position:center;z-index:-2;transform:scale(1.15);animation:vsBg 3.6s ease-out forwards}
+.vs::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(150,20,10,.55),rgba(10,8,20,.55) 45%,rgba(10,8,20,.55) 55%,rgba(20,60,160,.55)),linear-gradient(0deg,rgba(0,0,0,.75),transparent 60%)}
+@keyframes vsBg{to{transform:scale(1)}}
+.vs-side{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.vs-side b{font-family:var(--display);font-size:clamp(15px,2vw,20px);color:#fff;text-shadow:0 2px 8px #000;margin-top:6px}
+.vs-side small{font-weight:900;letter-spacing:.16em;color:var(--c);text-shadow:0 0 10px var(--c),0 2px 4px #000;font-size:12px}
+.vs-mid{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.vs-mid .vlab{font-size:12px;font-weight:800;letter-spacing:.08em;color:#FFEBC0;text-shadow:0 2px 6px #000}
+.vs-mid .vlab b{font-family:var(--display);font-size:18px;letter-spacing:0;color:#FFD36B}
+.vsx{font-size:clamp(60px,9vw,96px);opacity:0;animation:vsSlam .5s .55s cubic-bezier(.2,1.7,.35,1) forwards}
+@keyframes vsSlam{from{opacity:0;transform:scale(3.4) rotate(-12deg);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+.vs-count{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-family:var(--display);font-weight:900;font-size:22px;color:#FFE7A6;text-shadow:0 2px 6px #000}
+.vs-count .x3{font-size:34px}
+@media (max-width:620px){.vs{min-height:240px}.vs .o3{--s:96px!important}}
+/* bannerul Daciada: titlu metalic */
+.dac-flash h2{font-size:0}
+.dac-flash h2 .x3{font-size:clamp(34px,6vw,58px)}
+@media (prefers-reduced-motion:reduce){.cs *,.o3 *,.x3,.x3::after,.rw,.vig,.vs *{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important}}
+.vsbox{padding:0!important;overflow:hidden}
+.vsnote{margin:0;padding:10px 14px;text-align:center;font-weight:800;color:#FFD36B;background:rgba(0,0,0,.4)}
+.dcd #dcount .x3{font-size:64px}
+.dac-modal .dready #dcount{display:grid;place-items:center}

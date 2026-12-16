@@ -1,6 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { sfx, ambient, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=8';
-import { mountDaciada, dacCall, MODES as DMODES } from '/daciada.js?v=8';
+import { sfx, ambient, isMuted, setMuted, startParticles, confetti, burst, floater, countUp } from '/fx.js?v=9';
+import { victory, countPop, revealWords, answerFx } from '/cine.js?v=1';
+import { mountDaciada, dacCall, MODES as DMODES } from '/daciada.js?v=9';
 
 const sb = createClient('https://cbtlgfaksrgshwlarcaq.supabase.co', 'sb_publishable_9z7bGOz4dGyhFS3PZqErqw_xDOs3x5T');
 
@@ -154,7 +155,7 @@ document.addEventListener('click', e => {
 });
 window.addEventListener('popstate', route);
 // dacă site-ul a fost actualizat între timp, reîncărcăm pagina (altfel rămâne codul vechi în tab)
-const BUILD = '1797376308';
+const BUILD = '1797461498';
 async function checkBuild(){ try { const b = (await (await fetch('/build.txt', { cache: 'no-store' })).text()).trim(); if (b && /^\d+$/.test(b) && b !== BUILD) location.reload(); } catch {} }
 setInterval(checkBuild, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
 function setNav(k){ document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === k)); }
@@ -456,8 +457,10 @@ function roomPage(roomId){
           : `<span class="mute" id="qstatus" style="font-weight:600">${answered ? '🔒 Răspuns blocat — așteptăm restul jucătorilor…' : 'Alege un răspuns!'}</span>
              <button class="btn sm ff" id="ff" ${s.used_5050 || answered ? 'disabled' : ''}><img src="/img/ui/fifty.webp" alt="">${s.used_5050 ? 'Folosit' : '50/50'}</button>`}
       </div>`;
+    if (!rev) revealWords(st.querySelector('.qtext'));
     if (rev) {
       const right = st.querySelector('.opt.right');
+      if (q.my_choice != null) answerFx(rev.my_correct ? right : st.querySelector('.opt.wrong'), !!rev.my_correct);
       if (q.my_choice != null && rev.my_correct) { sfx.correct(); burst(right, '#FFC23D'); burst(right, '#2EE27A'); floater(right, '+' + fmt(rev.my_points)); }
       else if (q.my_choice != null) sfx.wrong();
       else sfx.end();
@@ -500,7 +503,7 @@ function roomPage(roomId){
     }
     if (s.phase === 'intro' && $('#cd')) {
       const v = Math.max(1, Math.ceil(s.phase_at + s.intro_time - now));
-      if (v !== R.lastCount) { const el = $('#cd'); el.textContent = v; el.classList.remove('zoom'); void el.offsetWidth; el.classList.add('zoom'); if (v <= 3) sfx.beep(); R.lastCount = v; }
+      if (v !== R.lastCount) { const el = $('#cd'); el.classList.remove('zoom'); countPop(el, v); if (v <= 3) sfx.beep(); R.lastCount = v; }
     }
     if (s.phase === 'question' && $('#rfg')) {
       const left = Math.max(0, s.phase_at + s.q_time - now), frac = left / s.q_time;
@@ -531,7 +534,7 @@ function roomPage(roomId){
         <button class="btn primary" id="newroom">Cameră nouă</button>
         <a class="btn" href="/" data-link>Acasă</a>
       </div></div></div>`;
-    if (pos === 1) { sfx.win(); confetti(220); setTimeout(() => confetti(120), 900); } else { sfx.end(); if (pos <= 3) confetti(80); }
+    if (pos === 1) { victory({ title: 'AI CÂȘTIGAT!', sub: `${fmt(me?.score)} puncte · ${me?.correct || 0}/${s.q_total} corecte` }); setTimeout(() => confetti(160), 600); } else { sfx.end(); if (pos <= 3) confetti(80); }
     if (!guest) loadProfile();
     const n = () => profile?.nickname ? null : (store.get('mr_nick','') || me?.nick);
     $('#again').onclick = () => enter('quick_match', { p_nick: n() });
